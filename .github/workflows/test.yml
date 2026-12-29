@@ -11,6 +11,7 @@ jobs:
       matrix:
         os: [xcode-27, macos-26]   # the second one has Xcode 26
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'xcode-27' }}   # GitHub often has none of these free, and gives up after 15 minutes
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
