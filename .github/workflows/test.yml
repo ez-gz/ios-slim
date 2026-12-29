@@ -30,6 +30,8 @@ jobs:
         run: xcodebuild -version && inject/build.sh "$RUNNER_TEMP/lib"
       - name: Check the ios-slim setup
         run: bin/ios-slim doctor
+      - name: Which services iOS keeps on all the same
+        run: bin/ios-slim run -- /bin/sh -c 'bin/ios-slim slim "$SIM_UDID"'
       - name: Check the speed library against the Swift runtime
         run: bin/ios-slim run -- inject/speed/check.sh
       - name: All tests of the Demo, comparing every signal with a slow look

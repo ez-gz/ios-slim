@@ -99,6 +99,19 @@ class Slim(Sandbox):
         slim.boot("first")   # booted and slim already
         self.assertEqual(len(self.boots), 1)
 
+    def test_what_ios_turns_on_again_by_itself_costs_no_restart(self):
+        slim.boot("first")
+        self.state = (True, False)
+        store = plistlib.loads(self.store.read_bytes())
+        self.store.write_bytes(plistlib.dumps({**store, "com.apple.newsd": False, "com.apple.homed": False}))
+        self.stopped.clear()
+        slim.boot("first")
+        self.assertEqual(len(self.boots), 1)
+        self.assertIn("com.apple.newsd", self.stopped)
+        slim.boot("first", keep=["mail"])   # what a project needs does
+        self.assertEqual(self.boots[1], "off")
+        self.assertFalse(self.boots[2]["com.apple.email.maild"])
+
     def test_a_new_one_that_stays_full_boots_once(self):
         self.state = (False, True)
         slim.boot("first", slim=False)

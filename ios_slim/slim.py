@@ -180,10 +180,11 @@ def boot(udid, keep=(), slim=True, say=lambda text: None, manual=False):
         booted = True
     if booted:
         store = _read(udid)
-        wrong = [label for label in labels() if store.get(label, False) != (label in off)]
-        if wrong:
+        lacking, extra = [label for label in labels() - off if store.get(label)], [label for label in off if not store.get(label)]
+        # A few that should be off but aren't: iOS turned them on again as it booted (three do in iOS 26.5), and would after a restart too.
+        if lacking or len(extra) > 9:
             if not new:
-                say(f"restarting the simulator to change {len(wrong)} services")
+                say(f"restarting the simulator to change {len(lacking) + len(extra)} services")
             simctl("shutdown", udid)
             booted = False
     if not booted:

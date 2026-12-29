@@ -65,7 +65,7 @@ Every wait ends by itself. Starting again gains nothing.
 - **`isn't what it was in the iOS versions ios-slim knows`:** iOS keeps its list of services in another way now, and ios-slim won't touch it. Report
   it. Until then use `xcodebuild test`: `--without slim` reads that list too.
 - **`can't read which iOS services are on`:** the run goes on, maybe slower. Report it.
-- **`restarting the simulator to change`:** normal. A project needs a service that was off, or `--without slim` came or went.
+- **`restarting the simulator to change`:** normal, if it isn't in every run. A project needs a service that was off, or `--without slim` came or went.
 
 ## A test fails
 
