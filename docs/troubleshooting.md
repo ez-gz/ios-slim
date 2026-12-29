@@ -201,12 +201,12 @@ here, both system alerts). With many, use `--without waits` and report it.
 
 | | Tried | Not tried |
 |---|---|---|
-| Mac | M1 Max with 32 GB. GitHub's `macos-26` runner with 3 cores: what ran passed, not timed | Any other |
+| Mac | M1 Max with 32 GB. GitHub's `macos-26` runner with 3 cores: 2.8 times as fast there | Any other |
 | Xcode | 27.3, 26.6 | Others |
 | Simulator | iPhone with iOS 27.2 or 26.5 | Other versions, iPad |
 | CI | GitHub Actions | Xcode Cloud and others |
 
-[What ran on GitHub's Mac](evidence.md#another-mac-it-works-there-no-times-yet). Intel Macs don't work. With anything else, run `ios-slim doctor`,
+[What ran on GitHub's Mac](evidence.md#another-mac-githubs). Intel Macs don't work. With anything else, run `ios-slim doctor`,
 then one class with and without `--without all`, and report what differs.
 
 ## CI

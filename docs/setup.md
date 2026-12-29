@@ -211,8 +211,8 @@ Say that ios-slim isn't worth it here, with the reason and the numbers you have,
 - the project needs code coverage, the `.xcresult` or a real device from these runs;
 - `ios-slim doctor` can't get to exit 0, or the Mac has an Intel processor.
 
-If only one person or agent tests on this Mac, mention `xcodebuild -parallel-testing-enabled YES` too. It needs no install, and we haven't
-compared the two.
+If only one person or agent tests on this Mac, mention `xcodebuild -parallel-testing-enabled YES` too. It needs no install. With the demo's
+14 tests [it took 164 s on two simulators, ios-slim 23 s](evidence.md#against-plain-xcode). In a suite of half an hour it does better than that.
 
 ## Undo
 
