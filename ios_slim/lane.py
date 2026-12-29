@@ -43,7 +43,7 @@ class Lane:
                 self.results.say(f"stalled: {test} ({detail}, after {log.step or '?'}){'' if last else '; trying it once more'}." + (f" Picture: {picture}" if picture else ""))
                 if last:
                     self.history.state[test] = "failed"
-                    self.history.errors.setdefault(test, []).append(f"stalled{' twice' * (test in seen_stalls)}: {detail}, after {log.step or '?'}. A system alert over the app is the usual cause")
+                    self.history.errors.setdefault(test, []).append(f"stalled{' twice' * (test in seen_stalls)}: {detail}, after {log.step or '?'}. In a UI test the usual cause is a system alert over the app")
                     with self.results.lock:
                         self.results.retried = [t for t in self.results.retried if t != test]
                     skip.append(test)

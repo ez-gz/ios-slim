@@ -264,7 +264,7 @@ def options(arguments):
     p.add_argument("--failed", action="store_true", help="only what is still failing")
     p.add_argument("--lanes", type=int, help="at most this many simulators")
     p.add_argument("--repeat", type=int, help="each test this many times, to see how often one fails")
-    p.add_argument("--without", default="", metavar="PARTS", help=f"leave out parts of what makes tests faster: {', '.join(xctestrun.PARTS)} (then every iOS service is on). `all`: the tests run as Xcode would run them, on one simulator")
+    p.add_argument("--without", default="", metavar="PARTS", help=f"leave out parts of what makes tests faster: {', '.join(xctestrun.PARTS)} (then every iOS service is on). `all`: as Xcode would run the tests, on one slim simulator; `all,slim` is closest to Xcode")
     p.add_argument("--animations", choices=("on", "off"), help="off: the app shows no UIKit animations, and tests don't wait for them")
     p.add_argument("--share", choices=("classes", "tests"), help="tests: a simulator with no class left helps with one still going, from its last test")
     p.add_argument("--backwards", action="store_true", help="every UI test class from its last test: finds tests that lean on the one before them")

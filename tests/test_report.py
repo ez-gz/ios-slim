@@ -154,7 +154,7 @@ class TestReport(Command):
                 getattr(p, stop)()
                 if stop == "terminate":
                     self.assertIn("until then: 0 passed, 1 failed", self.ends(p, code, r"not finished \(stopped by a signal\)"))
-                p.wait(timeout=5)
+                p.wait(timeout=60)
                 self.assertEqual(self.failures(), ["UI/Alpha/testOne", "UI/Alpha/testTwo"])
                 result, _ = self.finish(self.launch("pass", "--failed", lanes=2))
                 self.assertEqual(len(result["tests"]), 2)

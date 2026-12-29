@@ -96,7 +96,7 @@ class TestRunner(Command):
         self.assertRegex(out, r"\nrun: \S+ \(scheme Sample, plan Fast\)\n")
 
     def test_the_help_ends_with_where_the_settings_are(self):
-        out, _ = self.launch("pass", "--help").communicate(timeout=10)
+        out, _ = self.launch("pass", "--help").communicate(timeout=60)
         self.assertRegex(out, rf"\.ios-slim\.json\..*\n{ROOT}/ios_slim/config\.py\n\Z")
 
     def test_all_of_it_is_on_stdout(self):

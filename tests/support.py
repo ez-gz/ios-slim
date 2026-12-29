@@ -10,7 +10,7 @@ CLI = ROOT / 'bin' / 'ios-slim'
 mac = unittest.skipUnless(sys.platform == 'darwin', 'requires proc_pidinfo or kqueue')
 
 
-def until(predicate, timeout=5):
+def until(predicate, timeout=30):
     end = time.monotonic() + timeout
     while not predicate():
         if time.monotonic() >= end:
@@ -88,7 +88,7 @@ class Command(Sandbox):
 
     def ends(self, p, code, line):
         """The exit code and the whole last line, a regular expression. All it said."""
-        out, _ = p.communicate(timeout=10)
+        out, _ = p.communicate(timeout=60)
         self.assertEqual(p.returncode, code, out)
         self.assertRegex(out.splitlines()[-1], f"^RESULT: {line}$")
         self.assertEqual(out.count("RESULT: "), 1, out)

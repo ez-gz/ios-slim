@@ -1,26 +1,23 @@
 # Writing UI tests that are fast and don't flake
 
-This applies to ordinary XCUITest in any iOS project (SwiftUI, UIKit, React Native, or Flutter iOS hosts), with or without ios-slim. Where ios-slim handles something for you, it says so.
+For whoever writes XCUITests or makes slow ones faster, with ios-slim or without it. It applies to SwiftUI and UIKit, and to a React Native or Flutter
+app that is tested with XCUITest. Where ios-slim does something for you, it says so.
 
-Numbers come from [evidence.md](evidence.md): the demo app (four runs each) and one private SwiftUI suite (~250–300 tests, mostly one run per side on an M1 Max). Read them as orders of magnitude, not promises.
+The numbers are from one small demo app and one private SwiftUI app. Read them as sizes, not as promises: [evidence.md](evidence.md) says how each was
+measured.
 
-## The short version
-
-1. Let the app start over between tests instead of launching it again (~6 s to 0.4–1 s per test).
-2. Start in the state the test is about using launch arguments. Don't tap your way there.
-3. Turn animations off unless the test checks one (up to 39% less test time).
-4. Wait for the element you need, never `sleep`.
-5. Find elements by accessibility identifier and look at the screen as few times as you can (30–50 ms each).
-6. Give each test its own data. Never rely on what an earlier test left behind.
-7. Check rules in unit tests. Use UI tests to prove the screen is wired up.
+The largest savings come first. If a test already fails now and then, go to [fixing flakes](#finding-what-is-slow-and-fixing-flakes).
 
 ## Start over instead of launching the app
 
-`XCUIApplication.launch()` costs about 6 s even for an empty app, mostly XCTest setup. In the demo app, starting over between tests cut 13 tests from 90 s to 24 s (84% below stock 148 s). In the private suite it dropped a test's start from ~6 s to ~1 s, and later 0.44 s.
+`XCUIApplication.launch()` costs about 6 s even for an empty app, mostly XCTest's own setup. In the demo, starting over cut 13 tests from 90 to 24 s.
+In the private app a test's start went from ~6 s to 0.44 s.
 
-**With ios-slim:** copy `kit/SlimReset.swift` into your app. Your tests keep calling `app.launch()`. On each test's first launch, ios-slim closes open sheets, passes the new launch arguments and environment to the running app, and calls your reset ([how-it-works.md](how-it-works.md)). Only `#if DEBUG` builds include it.
+**With ios-slim:** copy `kit/SlimReset.swift` into your app. Your tests keep calling `app.launch()`. On the first launch in each test, ios-slim closes
+sheets, gives the running app the new launch arguments and environment, and calls your reset. In a release build the file does nothing.
 
-In SwiftUI, attach it to the root view (its `@State` resets and `.task` runs again; any store passed in must be reset inside the closure):
+In SwiftUI, put it on the root view. The root view's `@State` is fresh afterwards and its `.task` runs again. A store that you pass in is the same
+object as before, so reset it yourself:
 
 ```swift
 WindowGroup {
@@ -29,19 +26,26 @@ WindowGroup {
 }
 ```
 
-In UIKit, or a React Native or Flutter iOS host, call `SlimReset.listen { ... }` from the scene or app delegate: rebuild the root view controller, or trigger your JS/Dart reset over a bridge or method channel.
+In UIKit, React Native or Flutter, call `SlimReset.listen { ... }` from the scene or app delegate. Rebuild the root view controller there, or call
+your JS or Dart reset over a bridge or method channel.
 
-**Without ios-slim:** keep one `XCUIApplication` alive across a class and trigger a debug reset route or hidden button in `setUp()`.
+**Without ios-slim:** keep one `XCUIApplication` running for a whole class, and call a debug reset from `setUp()`, through a URL or a hidden button.
 
-**Trade-off and traps:** starting over does not rerun `App.init` or the app delegate, and isolation is only as good as your reset. Wait for in-flight saves or tasks to finish first, then clear singletons, caches, the keychain, files, and saved `UserDefaults`. Read launch arguments and environment when needed, never into a `static let` or global (those keep the first test's values).
+**Your tests are only as separate as your reset is complete.** `App.init` and the app delegate don't run again. Wait for saves and tasks that are
+still going, then clear singletons, caches, the keychain, files and saved `UserDefaults`. Read launch arguments when you need them. A `static let` or
+a global keeps the first test's values.
 
-- Find tests that rely on an earlier test: `ios-slim test --backwards` runs each UI test class from its last test (caught 9 of 305 tests on the first try; 7 leaned on an earlier test).
-- Check whether a failure is a reset leak: `ios-slim test --without session` launches fresh for each test.
-- A second `launch()` in one test, or a `launch()` after `app.terminate()`, is always a real relaunch.
+- **To find tests that need an earlier test:** `ios-slim test --backwards` runs each UI test class from its last test. In the private app it caught 9
+  of 305 tests, and 7 of them leaned on an earlier one.
+- **To see whether the reset is at fault:** `ios-slim test --without session` launches the app for each test.
+- **To test a real launch:** launch a second time in the test, or call `app.terminate()` before `launch()`.
+
+If the app is still launched each time, see [troubleshooting](troubleshooting.md#the-app-is-launched-for-each-test-though-you-use-slimreset).
 
 ## Start in the state the test is about
 
-Tapping through login, onboarding, or forms costs seconds and adds unrelated failure points. Pass launch arguments instead, guarded by `#if DEBUG`:
+Tapping through login, onboarding or forms costs seconds, and each step can fail for a reason that isn't yours. Pass launch arguments, and read them
+in the app inside `#if DEBUG`:
 
 ```swift
 let app = XCUIApplication()
@@ -49,18 +53,22 @@ app.launchArguments = ["-books", "3", "-tab", "settings", "-noPermissionPrompts"
 app.launch()
 ```
 
-A `-key value` pair is also readable via `UserDefaults.standard.string(forKey: "key")`. In React Native or Flutter hosts, forward `ProcessInfo.processInfo.arguments` through initial properties or a method channel. Useful flags: account, starting tab, data size, fake camera/microphone, "fail the next save", and no permission prompts.
+`UserDefaults.standard.string(forKey: "books")` reads a `-books 3` pair. In React Native or Flutter, pass on `ProcessInfo.processInfo.arguments`
+through initial properties or a method channel. Useful ones: the account, the first tab, how much data, "fail the next save".
 
-**Keep system permission alerts out of tests.** iOS draws them outside your app; XCTest then waits up to 60 s per tap, and an alert outlives the app for the next test. Skip requesting permissions under a launch argument unless the test is specifically about the prompt. See [troubleshooting.md](troubleshooting.md#stalls).
+**Keep permission alerts out of tests.** iOS draws them outside your app. Each tap then waits up to 60 s, and the alert outlives the app and covers
+the next test. Don't ask for permission under a launch argument, unless the test is about that question.
 
-**Type only what the test checks.** Tap and wait for the field before `typeText` (it fails when nothing has focus).
+**Type only what the test checks.** Wait for the field and tap it before `typeText`, which fails when nothing has the focus.
 
 ## Turn animations off
 
-XCTest waits for UIKit animations to report completion after taps, and sometimes that report never arrives ([how-it-works.md](how-it-works.md)). Turning UIKit animations off cut the demo app's test time from 105 s to 90 s (and from 42 s to 26 s with starting over: 39% less).
+After each tap XCTest waits until UIKit's animations report their end, and sometimes that report never comes. Without animations the demo's tests took
+90 s instead of 105 s, and 26 s instead of 42 s when the app also starts over.
 
-- **With ios-slim:** set `"animations": "off"` in `.ios-slim.json` (or `--animations off`). Without ios-slim, call `UIView.setAnimationsEnabled(false)` under a launch argument.
-- **SwiftUI** needs its own transaction line on the root view:
+- **With ios-slim:** set `"animations": "off"` in `.ios-slim.json`, or pass `--animations off`. Without it, call `UIView.setAnimationsEnabled(false)`
+  under a launch argument.
+- **SwiftUI's own animations** need this on the root view, with ios-slim too:
 
 ```swift
 RootView().transaction {
@@ -70,46 +78,49 @@ RootView().transaction {
 }
 ```
 
-In React Native or Flutter hosts, disable test transitions from the same launch argument. Stop endless animations (pulsing dots, spinners) in every stack, or XCTest may never see the app go idle.
+Stop animations without an end, such as pulsing dots, in every kind of app. XCTest may never see it go idle.
 
 ## Wait for what you need, never `sleep`
 
-A `sleep` pays its full duration every run and still fails under load (four busy simulators made tests ~1.2× slower than two). A generous timeout (10 s) costs nothing once the element appears.
+A `sleep` costs its whole time in every run and still fails on a busy Mac. A timeout of 10 s costs nothing once the element is there. XCTest's
+`waitForExistence` looks about once a second. ios-slim makes it and `waitForNonExistence` look as soon as the screen changes.
 
-XCTest's `waitForExistence` polls about once a second; ios-slim replaces `waitForExistence` and `waitForNonExistence` to check as soon as the screen changes ([how-it-works.md](how-it-works.md)).
-
-**Turn a value wait into an element wait.** `XCTNSPredicateExpectation` polls once a second and ios-slim doesn't replace it. Ask for the value inside a query instead:
+**Turn a wait for a value into a wait for an element.** `XCTNSPredicateExpectation` looks once a second, and ios-slim doesn't change that. Put the
+value in the query:
 
 ```swift
 let count = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label == %@", "count", "3 books")).firstMatch
 XCTAssertTrue(count.waitForExistence(timeout: 10))
 ```
 
-**Wait for a positive sign before checking absence.** `XCTAssertFalse(x.waitForExistence(timeout: 10))` and `a.waitForExistence(timeout: 15) || b.exists` burn the entire timeout on passing runs. One class doing the latter twice was a tenth of the private suite's test time. Wait for a "done loading" element first, then check `.exists`:
+**Don't wait for something that shouldn't come.** `XCTAssertFalse(x.waitForExistence(timeout: 10))` takes 10 s whenever it passes. So does the first
+half of `a.waitForExistence(timeout: 15) || b.exists` when `b` is there. One class that did this twice was a tenth of the private app's test time.
+Wait for a sign that loading is over, then look once. If a screen has no such sign, add one: people wait for it too.
 
 ```swift
 XCTAssertTrue(app.staticTexts["noBooks"].waitForExistence(timeout: 10))
 XCTAssertFalse(app.buttons["book-0"].exists)
 ```
 
-If a screen has no such sign, add one; users waiting for it benefit too.
-
-**Set `continueAfterFailure = false`.** Otherwise every step after a missing element burns its own timeout and adds noise.
+**Set `continueAfterFailure = false`.** Otherwise every step after a missing element waits for its own timeout.
 
 ## Look at the screen as few times as you can
 
-Each accessibility query cost the app ~33 ms and a full snapshot ~48 ms. Every read of `label`, `value`, `frame`, or `isHittable` triggers another look, so store the value in a constant if you need it twice.
+A look costs the app 30 to 50 ms. Each read of `label`, `value`, `frame` or `isHittable` is another look, so keep a value that you need twice.
 
-**Use accessibility identifiers**, not localized or data-driven labels (`accessibilityIdentifier` in SwiftUI/UIKit, `testID` in React Native, `Semantics(identifier:)` in Flutter). Common traps:
+**Use accessibility identifiers,** not labels that are translated or come from data: `accessibilityIdentifier` in SwiftUI and UIKit, `testID` in React
+Native, `Semantics(identifier:)` in Flutter. The traps:
 
-- An identifier on a SwiftUI `Section` or `Group` hides the identifiers of views inside it; put it on the row.
-- Alert text fields ignore identifiers; match them by placeholder.
-- Confirmation dialog buttons and post-launch tab bar buttons can match twice; use `.firstMatch`.
-- Tapping a SwiftUI `Form` toggle hits its label; tap near the right edge (`toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()`).
+- An identifier on a SwiftUI `Section` or `Group` hides those of the views inside it. Put it on the row.
+- Text fields in an alert ignore identifiers. Find them by placeholder.
+- Buttons in a confirmation dialog, and tab bar buttons just after a launch, can match twice. Use `.firstMatch`.
+- A tap on a toggle in a SwiftUI `Form` hits its label. Tap near the right edge:
+  `toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()`.
 
-**Prefer `.firstMatch.exists` for existence checks.** Plain `.exists` scans the whole tree to verify uniqueness (44 ms average vs 14 ms for `.firstMatch.exists`). ios-slim does this automatically for `exists`, while taps still fail on duplicate matches.
+**Ask `.firstMatch.exists`.** Plain `.exists` reads the whole screen in case there is a second match: 44 ms against 14 ms on average. ios-slim does
+this for you.
 
-**Read a whole list with one snapshot.** Mapping over `allElementsBoundByIndex` looks at the screen once per row:
+**Read a list with one snapshot.** `allElementsBoundByIndex` with a read for each row looks at the screen once per row:
 
 ```swift
 @MainActor
@@ -121,13 +132,16 @@ func labels(in element: XCUIElement, identifierPrefix: String) throws -> [String
 }
 ```
 
-Always assert a minimum row count before checking sort order (an empty list passes "is sorted"). Switching a list-sorting class to one snapshot cut it from 103 s to 65 s (alongside faster waits and the speed library, not measured apart). Keep fixture lists short (`-books 3`) so nothing needs scrolling and snapshots stay small.
+Assert how many rows there are before you check their order: an empty list is sorted. Keep the lists in test data short, so that nothing has to
+scroll.
 
 ## Taps, sheets and scrolling
 
-**Tap once when the screen is still.** A tap on a sliding button is lost. Don't double-tap, poll `frame` before tapping (slowed the private suite by 27%), or add fixed pauses ([lessons.md](lessons.md)). After a wait, ios-slim asks the app when nothing is moving, waits up to 3 s for a covered button to clear, and retries taps the app reports as lost ([how-it-works.md](how-it-works.md)). Because ios-slim lets a test continue once the app handles a tap, a late XCTest error fails at the end of the test with `a tap failed: …`.
+**Tap once, when the screen is still.** A tap on a button that is still sliding is lost. ios-slim waits until nothing moves. Without it, pause 0.3 s
+after your own fast wait. Don't tap twice, and don't read `frame` in a loop: [both were tried](lessons.md#what-didnt-work).
 
-**After closing a sheet, wait until the screen behind is hittable.** A sheet's button vanishes just before its window does (6 tests failed on a single `isHittable` check):
+**After closing a sheet, wait until the screen behind it can be hit.** The sheet's button goes just before its window does. Six tests failed because
+they asked `isHittable` only once.
 
 ```swift
 extension XCUIElement {
@@ -142,9 +156,9 @@ extension XCUIElement {
 }
 ```
 
-Scope alert taps to the alert (`app.alerts.buttons["Remove it"]`) so they don't hit a matching button behind it.
+**Look for an alert's button in the alert:** `app.alerts.buttons["Remove it"]`. A button behind it may have the same name.
 
-**Swipe before waiting for off-screen rows.** Lazy lists only build rows near the viewport, so waiting for a distant row always times out:
+**Swipe before you wait for a row far down.** A lazy list makes only the rows near the screen, so a wait for a distant one always times out:
 
 ```swift
 let row = app.buttons["book-39"]
@@ -152,13 +166,16 @@ for _ in 0..<8 where !row.exists { app.swipeUp() }
 XCTAssertTrue(row.waitForExistence(timeout: 3))
 ```
 
-In stock XCTest, swipes coast ~2 s while XCTest waits (ios-slim moves the list straight to its end). When exact position matters, drag with `thenHoldForDuration: 0.1` so it doesn't coast. Scroll rows clear of floating tab bars before tapping. A drag that dismisses a page needs a slow 16-point start and rest; XCTest's full-speed flick closed it 0 of 12 times vs 12 of 12 with the slow start ([lessons.md](lessons.md)).
+A swiped list coasts for ~2 s, and XCTest waits. ios-slim moves it to its end at once. If the exact place matters, drag with
+`thenHoldForDuration: 0.1`. Scroll a row clear of a floating tab bar before you tap it. To close a page with a drag, begin with 16 slow points and a
+rest: XCTest's fast drag closed it 0 of 12 times, this 12 of 12.
 
 ## Test data and a backend for each simulator
 
-**Every test must create what it reads.** Class assignment and order change across runs; moving to two simulators broke four classes that had relied on earlier ones for weeks.
+**Every test makes what it reads.** Which classes share a simulator, and in what order, changes from run to run.
 
-**Isolate writable backends per simulator.** Two simulators sharing a database overwrite each other's rows. Configure `lane` in `.ios-slim.json`:
+**Give each simulator its own backend if tests write to one.** Two simulators on one database overwrite each other's rows. If you can't, set
+`"lanes": 1`. In `.ios-slim.json`:
 
 ```json
 {
@@ -168,37 +185,43 @@ In stock XCTest, swipes coast ~2 s while XCTest waits (ios-slim moves the list s
 }
 ```
 
-`lane.up` runs while the simulator boots (don't call `simctl` inside it), receives `$IOS_SLIM_LANE` (1, 2, …) and `$SIM_UDID`, and writes `KEY=value` lines to `$IOS_SLIM_ENV` (injected into both app and tests, e.g. `API_URL=http://127.0.0.1:$((54000 + IOS_SLIM_LANE))`). Make it safe to re-run and verify schema if a backend stayed warm from another branch. `lane.down` runs after `idle` seconds unused (default 1800).
-
-**Ask the Mac to load data mid-test with `request` (rarely needed).** Copy `kit/SlimHost.swift` into the UI test target and call `try slimHost("load", "three-books")` (~0.3 s; inherits the lane's environment). A failed command fails the whole run. Pass `timeout:` if it exceeds 15 s, and raise `silence` in `.ios-slim.json` if it exceeds 30 s.
-
-**Vacuum restored Postgres test databases.** One `VACUUM (ANALYZE)` after loading dropped text searches from 220–310 ms to 10–30 ms.
+- **`up`** runs while the simulator boots, so don't call `simctl` in it. It gets `$IOS_SLIM_LANE` (1, 2, …) and `$SIM_UDID`. What it appends to the
+  file `$IOS_SLIM_ENV`, such as `API_URL=http://127.0.0.1:54001`, is in the environment of the app and the tests. It has to be safe to run again, on a
+  backend that another branch may have left there.
+- **`down`** runs when nobody has used the lane for `idle` seconds, 1800 if you don't say.
+- **`request`** is for a test that needs something done on the Mac in the middle. This is rare. Copy `kit/SlimHost.swift` into the UI test target and
+  call `try slimHost("load", "three-books")`. It takes ~0.3 s and what your command takes. If the command fails, the run fails. For one that takes
+  longer than 15 s pass `timeout:`, and longer than 30 s raise `"silence"` too.
 
 ## What a UI test should cover
 
-UI tests are the slowest place to check logic. Use them for wiring only: each screen opens, shows data, and Back works (tap every link once); main flows once each; un-dismissible screens have a way out when saving fails.
+UI tests are the slowest place to check logic. Use them for what only they can show: each screen opens, shows data, and Back works; each main flow,
+once; and a screen that can't be dismissed has a way out when saving fails.
 
-Leave sorting, filtering, validation, search ranking, permissions, and math to unit or backend tests, with one UI test proving the result reaches the screen. Folding 9 duplicate-path UI tests into others saved ~30 s by estimate; against 11 planted bugs, both suites caught 9, only the folded suite caught a 10th, and neither caught an empty-list sort bug. Always watch a new test fail before trusting it.
+Leave sorting, filters, validation, permissions and math to unit or backend tests, with one UI test that the result reaches the screen. See a new test
+fail before you trust it. If you fold tests into others, [check that they still catch bugs](lessons.md#how-to-make-a-suite-faster).
 
 ## Finding what is slow, and fixing flakes
 
-Run `ios-slim test --costs` to see calls, seconds, and share of `all`:
+`ios-slim test --costs` prints calls, seconds and their share of `all`:
 
-| Row | What a large share means |
+| A large share of | Means |
 |---|---|
-| `launch` | Many ~6 s launches: app isn't starting over (see above) |
-| `wait-pauses` | Tests waiting on the app: check network, delays, backend |
-| `exists-no` | Checks for missing elements: absence waits or scroll loops |
-| `label`, `value`, `frame`, `count` | Per-row property reads: switch to one `snapshot()` |
-| `tap`, `typeText`, `swipeUp` | Too many steps: start closer with launch arguments |
-| `idle` | App won't settle: turn animations off or check main thread |
+| `launch` | The app is launched in each test. Let it start over |
+| `wait-pauses` | Tests wait for the app: the network, a delay, the backend |
+| `exists-no` | Looks for what isn't there: waits for absence, or loops that scroll |
+| `label`, `value`, `frame`, `count` | A read per row. Take one `snapshot()` |
+| `tap`, `typeText`, `swipeUp` | Too many steps. Start closer to the end |
+| `idle` | The app doesn't settle. Turn animations off, or look at the main thread |
 
-For step-level detail, run `bench/where.py .ios-slim/runs/<run>`. Tests over 20 s are listed at the end of every run; `-v` prints every test's time, and `result.json` has the data. Split long classes so one class doesn't hold up the end of a run (or try `--share tests` once `--backwards` passes).
+`bench/where.py .ios-slim/runs/<run>` shows it step by step. A run names up to eight tests that took over 20 s; `-v` prints every test's time, and
+`result.json` has them. Split a long class, so that the run doesn't wait for it at the end. Once `--backwards` passes, `--share tests` does that for
+you.
 
 **For a flaky test:**
 
-1. Read the failure's screen text (`on the screen then:`) and `.png` before rerunning.
-2. Measure how often it fails: `ios-slim test Target/Class/test --repeat 20` (prints `failed N of 20`).
-3. Rule ios-slim out: rerun with `--without all` (and `--without all,slim` for services); see [troubleshooting.md](troubleshooting.md#is-it-ios-slim).
-4. Fix the real cause (moving screen, leftover data, missing wait, or an app bug). Never add sleeps, blind retries, or artificial Mac load.
-5. Verify with more consecutive passes than its failure rate (a 1-in-20 flake passes 15 straight nearly half the time; a 1-in-8 flake was verified with 40 straight).
+1. Read the text file after `on the screen then:`, and look at the `.png` beside it, before you run anything again.
+2. Measure how often it fails: `ios-slim test Target/Class/test --repeat 20` prints `failed N of 20`.
+3. Find out [whether it is ios-slim](troubleshooting.md#is-it-ios-slim).
+4. Fix the cause: a screen that moves, data left behind, a missing wait, or a bug in the app. Don't add a sleep or a retry.
+5. Run it more often than its failure rate asks for. A test that fails 1 time in 20 passes 15 in a row nearly half the time.

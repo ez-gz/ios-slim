@@ -25,8 +25,8 @@ class TestBackend(Command):
         self.assertEqual((self.project / path).read_text(), "first\nno database\n")
 
     def test_a_lane_up_that_takes_too_long_is_named_too(self):
-        hook = {"up": "echo waiting; /bin/sleep 9"}
-        with patch.object(backend, "SETUP", .5), self.assertRaisesRegex(RuntimeError, r"lane\.up failed \(it took longer than 0\.5 s\): waiting\nAll of it: lane-1\.env\.log"):
+        hook = {"up": "echo waiting; /bin/sleep 30"}
+        with patch.object(backend, "SETUP", 3), self.assertRaisesRegex(RuntimeError, r"lane\.up failed \(it took longer than 3 s\): waiting\nAll of it: lane-1\.env\.log"):
             backend.up(str(self.project), str(self.project), hook, {"IOS_SLIM_LANE": "1"})
 
 

@@ -1,7 +1,7 @@
 """Turns off the iOS services tests don't need, before the simulator boots, except for its very first boot.
 
-One simulator, two minutes after a boot: 208 processes and 9.0 GB with everything on, 113 and 3.8 GB without (2.7 and under
-1 GB on a macOS without the bug that keeps simulators from sharing memory).
+One simulator, two minutes after a boot: 208 processes and 9.0 GB with everything on, 113 and 3.8 GB without. That was
+on a macOS with a bug that keeps simulators from sharing memory. Without the bug: 0.9 GB slim, stock not measured.
 
 A simulator's launchd reads which services are off from a file in /private/var/tmp when it starts, so writing them there
 first costs one boot, instead of a boot, 80 launchctl calls and a restart. The idea is simslim's
@@ -42,7 +42,8 @@ GROUPS = {
     "calls": "telephonyutilities.callservicesd identityservicesd ids_simd facetimemessagestored imautomatichistorydeletionagent",
     "icloud": "cloudd syncdefaultsd followupd ind",
     "identity": "coreidvd idcredd devicecheckd",
-    "nearby": "rapportd findmy.findmylocated",
+    # announced reads notifications aloud, and asks for rapportd without end while that is off: 0.1 cores, and as much in launchd.
+    "nearby": "rapportd announced findmy.findmylocated",
     "clock": "mobiletimerd navd Maps.mapssyncd",
     "statistics": "triald sensorkitd geoanalyticsd feedbackd accessibility.axassetsd",
     # Listens to every log line of the simulator from its first second: 2.2 of the 10.9 s of CPU a simulator's services used in
@@ -115,7 +116,7 @@ def _read(udid):
     except FileNotFoundError:
         return {}
     except (OSError, ValueError, plistlib.InvalidFileException) as error:
-        raise RuntimeError(f"{_store(udid)} isn't what it was in the iOS versions ios-slim knows ({error}); not touching it")
+        raise RuntimeError(f"{_store(udid)} isn't what it was in the iOS versions ios-slim knows ({error}), so ios-slim leaves it alone and can't use this simulator. Please report it: {config.ISSUES}. Until then use `xcodebuild test`")
 
 
 def _write(udid, off):

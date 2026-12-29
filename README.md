@@ -29,7 +29,7 @@ git clone https://github.com/ez-gz/ios-slim ~/ios-slim
 ~/ios-slim/bin/ios-slim install
 ```
 
-So far it has run on one Mac, with Xcode 27.3 and iOS 27.2 ([tried and not tried](docs/troubleshooting.md#tried-and-not-tried)).
+So far it has run on an M1 Max and on GitHub's Macs, with Xcode 27.3 and 26.6 ([tried and not tried](docs/troubleshooting.md#tried-and-not-tried)).
 
 ## Use
 
@@ -37,7 +37,7 @@ So far it has run on one Mac, with Xcode 27.3 and iOS 27.2 ([tried and not tried
 ios-slim test                              all tests of the scheme; builds first if something changed
 ios-slim test AppUITests/LoginTests        one class
 ios-slim test --failed                     only what still fails
-ios-slim test --without all                as Xcode would run them: is ios-slim the cause of a failure?
+ios-slim test --without all                nearly as Xcode runs them: is ios-slim the cause of a failure?
 ios-slim run -- ./my-tests.sh              lends any other tool a simulator, its id in $SIM_UDID
 ios-slim                                   who has which simulator, and who waits
 ```
@@ -49,7 +49,7 @@ The last line is `RESULT: passed` only if no test you asked for failed or went m
 - **Tests wait for changes, not for time.** XCTest looks once a second. ios-slim looks when the app's screen has changed.
 - **The app starts over instead of being launched** for each test, if you give it [one file](docs/fast-tests.md#start-over-instead-of-launching-the-app).
 - **Several simulators share the test classes**, as many as the Mac has room for.
-- **The simulators run without 89 iOS services** that tests don't need.
+- **Up to 90 iOS services that tests don't need are off** in the simulators.
 - **Agents take turns.** Whoever has used the simulators least goes first, and a killed run gives its simulator back.
 
 [How it works](docs/how-it-works.md) has every technique with what it gained, and why a pass can be believed.

@@ -113,7 +113,7 @@ class Slim(Sandbox):
 
     def test_unreadable_plist_is_left_alone(self):
         self.store.write_bytes(b"unknown format")
-        with self.assertRaisesRegex(RuntimeError, "not touching"):
+        with self.assertRaisesRegex(RuntimeError, "leaves it alone"):
             slim.boot("first")
         self.assertEqual(self.store.read_bytes(), b"unknown format")
         self.assertFalse(self.boots)
