@@ -355,11 +355,12 @@ ios-slim:** find the button by its label, or wait for the label.
 
 ### Crashes on other simulators don't count
 
-macOS keeps the crash reports of all simulators in one folder, and Xcode tells every test runner of each, by the name of the process alone. So when an
-app crashes, the test that is running fails on *each* simulator with an app of that name: other lanes, another agent's run, a second checkout. It says
-`Critical process Demo crashed in (null)`, and its own app is fine. The report names the simulator of the crash. ios-slim reads it, and ignores a
-crash that was elsewhere. Without a report, or for a crash on the test's own simulator, XCTest goes on as always. **Without ios-slim:** run a test
-again alone if it failed with that message, and look in `~/Library/Logs/DiagnosticReports` for whose crash it was.
+When an app crashes, Xcode tells every test runner on the Mac, by the name of the process alone. The test that is running then fails on *each*
+simulator with an app of that name: other lanes, another agent's run, a second checkout. It says `Critical process Demo crashed in (null)`, and its
+own app is fine. The message has the process id and not the simulator, the crash report comes seconds too late, and by then the process is gone. So
+the runner looks four times a second which processes other simulators have, at 0.5 ms a look, and ignores a crash of one of those. For any other, and
+for one that lived less than a quarter of a second, XCTest goes on as always. **Without ios-slim:** run a test again alone if it failed with that
+message.
 
 ### Idle without the animations report
 
