@@ -16,7 +16,9 @@ Search the project's Swift and Objective-C files, without `Pods`, for `XCUIAppli
 
 ## 2. Install
 
-If `command -v ios-slim` finds it, only run `ios-slim doctor`. Otherwise run these, without the first if `~/ios-slim` is there already:
+If `command -v ios-slim` finds it, only run `ios-slim doctor`. Otherwise run these. Leave out the first if you have a clone already, and use its path
+in the second. A clone inside the project has to move out of it first. Run them, and everything after them, outside your sandbox: ios-slim needs
+`~/.cache/ios-slim` and Apple's simulator service.
 
 ```
 git clone https://github.com/ez-gz/ios-slim ~/ios-slim
@@ -34,8 +36,8 @@ This links the command into `~/.local/bin`, copies a skill for agents into `~/.a
 | `not replacing PATH; move it aside` | Ask the person whose file that is |
 | `~/.local/bin is not on PATH` | Use the path it names in place of `ios-slim`. Ask before you add its line to `~/.zshenv` |
 
-Now read [the skill](../skills/ios-simulator-tests/SKILL.md), in `~/ios-slim/skills/ios-simulator-tests/`: how to run ios-slim in the background and
-outside your sandbox, and what its last line means. The other pages linked here are in `~/ios-slim/docs`.
+Now read [the skill](../skills/ios-simulator-tests/SKILL.md), in `~/ios-slim/skills/ios-simulator-tests/`: how to run ios-slim in the background, and
+what its last line means. The other pages linked here are in `~/ios-slim/docs`.
 
 ## 3. Choose a UI test class
 

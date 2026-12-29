@@ -140,7 +140,9 @@ def clean_scratch(ids):
 
 
 def uninstall():
-    home = Path(config.HOME)
+    home, link = Path(config.HOME), Path.home() / ".local/bin/ios-slim"
+    if link.is_symlink() and link.resolve() != COMMAND and link.exists() and not os.environ.get("IOS_SLIM_HOME"):
+        raise queue.Refused(f"the ios-slim in use here is another clone; run `{link.resolve()} uninstall`")
     with queue.locked(uninstall=True) as (state, _), contextlib.ExitStack() as locks:
         if state["jobs"]:
             raise queue.Refused("a job is running; wait for it to finish before uninstalling")
@@ -180,7 +182,6 @@ def uninstall():
             removed(turn)
         clean_home(home)
     empty(home)
-    link = Path.home() / ".local/bin/ios-slim"
     if link.is_symlink() and link.resolve() != COMMAND:
         print(f"left {link} and the skill for agents: they belong to {link.resolve()}")
     else:

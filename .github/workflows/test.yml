@@ -31,9 +31,13 @@ jobs:
         run: bin/ios-slim doctor
       - name: Check the speed library against the Swift runtime
         run: bin/ios-slim run -- inject/speed/check.sh
-      - name: Run the Demo unit tests and one UI test class
+      - name: All tests of the Demo, comparing every signal with a slow look
         working-directory: examples/Demo
-        run: ../../bin/ios-slim test --lanes 1 DemoTests DemoUITests/BrowseUITests
+        run: |
+          IOS_SLIM_CHANGES=audit ../../bin/ios-slim test --lanes 1
+          grep -h "changes audit: MISSED" .ios-slim/runs/*/lane-*.log || true
+      - name: Leaves nothing behind
+        run: bin/ios-slim uninstall && ! xcrun simctl list devices | grep "ios-slim "
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

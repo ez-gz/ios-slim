@@ -16,17 +16,17 @@ work: on a quiet Mac, or with tests that wait little, expect less. [How it was m
 You need a Mac with Apple silicon and Xcode with an iOS simulator. Paste this to your coding agent, in your project:
 
 ```
-Read https://raw.githubusercontent.com/ez-gz/ios-slim/main/docs/setup.md and set up ios-slim for this project.
+Clone https://github.com/ez-gz/ios-slim to ~/ios-slim, read docs/setup.md in it, and set up ios-slim for this project.
 ```
 
-It installs ios-slim, times one of your test classes with and without it, and tells you whether it is worth keeping. It asks before it
-changes your app or its tests. [The guide it follows](docs/setup.md) also says how to undo everything.
+It times one of your test classes with and without ios-slim, and tells you whether it is worth keeping. It asks before it changes your
+app or its tests. [The guide it follows](docs/setup.md) also says how to undo everything.
 
 Or do it yourself. There are no packages, no server and no `sudo`:
 
 ```
 git clone https://github.com/ez-gz/ios-slim ~/ios-slim
-~/ios-slim/bin/ios-slim install
+~/ios-slim/bin/ios-slim install      also after a `git pull`, to update
 ```
 
 So far it has run on an M1 Max and on GitHub's Macs, with Xcode 27.3 and 26.6 ([tried and not tried](docs/troubleshooting.md#tried-and-not-tried)).
@@ -78,6 +78,6 @@ The last line is `RESULT: passed` only if no test you asked for failed or went m
 ## More
 
 [Troubleshooting](docs/troubleshooting.md) · [Writing fast UI tests](docs/fast-tests.md) · [What didn't work](docs/lessons.md) ·
-[Contributing](CONTRIBUTING.md)
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 MIT. Turning services off before the boot, and part of the list, come from [simslim](https://github.com/MobAI-App/simslim): [credits](CREDITS.md).

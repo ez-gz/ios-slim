@@ -1,7 +1,8 @@
 # Working on ios-slim
 
-ios-slim runs iOS tests for many agents on one Mac. To *use* it, read [the skill](skills/ios-simulator-tests/SKILL.md) instead. To change
-it, read [docs/how-it-works.md](docs/how-it-works.md) first: its decisions stand unless the task is to change them. Before you try to make
+ios-slim runs iOS tests for many agents on one Mac.
+
+**To use it on somebody's app, stop here and follow [docs/setup.md](docs/setup.md).** This page is for changing ios-slim itself. For that, read [docs/how-it-works.md](docs/how-it-works.md) first: its decisions stand unless the task is to change them. Before you try to make
 something faster, look in [docs/lessons.md](docs/lessons.md) whether it was tried.
 
 ## Layout
