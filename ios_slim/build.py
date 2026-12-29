@@ -33,15 +33,31 @@ def minutes(what, say):
         teller.join()
 
 
+MADE = (".git", ".ios-slim", "DerivedData", "build", ".build")   # folders that a build or a tool writes
+
+
+def tree(folder):
+    for at, dirs, found in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in MADE]
+        yield from (os.path.join(at, name) for name in found if name != ".git")
+
+
 def files(root, ignore):
     """What a build may read, as seen from `root`: the whole git repository's files, because the code may be beside the project
     ("../../packages/..."). Walk the project too if git ignores it."""
     out = config.git(root, "ls-files", "-co", "--exclude-standard", "-z", ":/")
     names = [] if out.returncode else out.stdout.split("\0")
+    if not out.returncode:
+        # Generated code and settings with a secret in them are often ignored, and built all the same.
+        types = [":/*." + t for t in "swift m mm h c cpp xcconfig xctestplan plist".split()]
+        others = [":(top,exclude,glob)**/" + d + "/**" for d in (*MADE, "xcuserdata", "node_modules")]
+        names += config.git(root, "ls-files", "-oi", "--exclude-standard", "-z", *types, *others).stdout.split("\0")
+        names = [n for n in names if n and not n.endswith("/")]   # that is another checkout inside this one
+        # Git names a submodule or a linked folder, but not what is in it.
+        for folder in [f for f in (os.path.join(root, n) for n in names) if os.path.isdir(f)]:
+            names += [os.path.relpath(p, root) for p in tree(folder)]
     if out.returncode or not config.git(root, "check-ignore", "-q", ".").returncode:
-        for at, dirs, found in os.walk(root):
-            dirs[:] = [d for d in dirs if d not in (".git", ".ios-slim", "DerivedData", "build")]
-            names += [os.path.relpath(os.path.join(at, f), root) for f in found]
+        names += [os.path.relpath(p, root) for p in tree(root)]
     inputs = {n for n in names if n and "/.ios-slim" not in "/" + n}
     for pattern in ignore:
         inputs.difference_update(fnmatch.filter(names, pattern))
@@ -75,6 +91,13 @@ def project_files(package):
     if package.endswith(".xcworkspace"):
         with contextlib.suppress(OSError, ET.ParseError):
             named(ET.parse(package + "/contents.xcworkspacedata").getroot(), os.path.dirname(package))
+    elif package.endswith(".xcodeproj"):
+        # Local Swift packages can live outside the repository.
+        with contextlib.suppress(OSError), open(package + "/project.pbxproj", errors="replace") as f:
+            for path in re.findall(r'\bXCLocalSwiftPackageReference\s*;[^{}]*?\brelativePath\s*=\s*([^;]+);', f.read()):
+                folder = os.path.join(os.path.dirname(package), path.strip().strip('"'))
+                if os.path.isfile(os.path.join(folder, "Package.swift")):
+                    found.extend(tree(folder))
     return found
 
 
@@ -152,6 +175,10 @@ def for_testing(root, settings, work, say):
     names, makes = prepare_project(root, settings, work, last, names, say)
     which = config.find_xcode(root, settings)   # in a new checkout `prepare` has only just made it
     made_by = sorted(project_files(os.path.join(root, which[1])))
+    flags = settings["build"]
+    made_by.extend(value for flag, value in zip(flags, flags[1:]) if flag == "-xcconfig")
+    if override := os.environ.get("XCODE_XCCONFIG_FILE"):
+        made_by.append(override)
     current = fingerprint(root, names + made_by, os.path.realpath(root), which, settings["scheme"], settings["plan"],
                           settings["prepare"], settings["build"], settings["compileCache"], xcode_version())
     if last.get("fingerprint") == current and os.path.exists(last.get("xctestrun", "")):

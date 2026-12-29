@@ -3,7 +3,7 @@ Save the files before printing the summary: whoever stops the run meanwhile has 
 import contextlib, json, os, re, shlex, threading, time
 from xml.etree import ElementTree
 
-from . import config, xclog
+from . import config, xclog, xctestrun
 
 SLOW = 20     # a test over this many seconds is named at the end
 
@@ -54,6 +54,8 @@ class Results:
         """Check each test, not the last summary: after a crash a new runner may report zero failures for zero tests."""
         state, rounds = totals.state, totals.rounds
         missed, never = totals.missing(plan, self.logs)
+        if any(log.host_crash for log in self.logs):
+            self.problems.append("unexpected exit of the test host outside a test. Check ~/Library/Logs/DiagnosticReports")
         if missed:
             self.problems.append("not everything ran, only " + ", ".join(missed))
         gone = [t for t in self.retried if t not in state]
@@ -104,9 +106,12 @@ class Results:
                        "tests": tests}, f, indent=1)
         self.junit(plan.settings["scheme"], totals)
         self.summary(plan, totals, lanes_used, bad, lost, wall, folder)
-        again = "ios-slim test --failed" + (f" --plan {shlex.quote(plan.args.plan)}" if plan.args.plan else "")
-        if still and plan.args.trial:
-            print(f"a trial, not with the project's own settings: `{again}` still runs what failed with those", flush=True)
+        choice = ["--failed"]
+        if plan.args.trial and bad and not plan.args.failed:
+            choice = [xctestrun.rename(plan.target_names, t) for t in plan.args.tests]
+        again = shlex.join(["ios-slim", "test", *choice] + (["--plan", plan.args.plan] if plan.args.plan else []))
+        if (still or bad) and plan.args.trial:
+            print(f"a trial, not with the project's own settings. Run with those settings using `{again}`", flush=True)
         elif still and not ok:
             print("only those again: " + again, flush=True)
         return 0 if ok else 1
@@ -216,7 +221,7 @@ class Results:
         path, named = failed_file(self.work, plan.settings["plan"]), plan.unit + plan.ui
         bad, had = {n for n, s in state.items() if s in ("failed", "started")}, read_failed(path)
         if plan.args.trial:
-            return bad.union(had)
+            return set(had)
         still = {n for n in bad if "/" in n}
         for test in had:
             if state.get(test) == "skipped" or (state.get(test) == "passed" and self.enough_rounds(plan, test)):

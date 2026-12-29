@@ -70,16 +70,17 @@ Every wait ends by itself. Starting again gains nothing.
 - **`isn't what it was in the iOS versions ios-slim knows`:** iOS keeps its list of services in another way now, and ios-slim won't touch it. Report
   it. Until then use `xcodebuild test`: `--without slim` reads that list too.
 - **`can't read which iOS services are on`:** the run goes on, maybe slower. Report it.
-- **`restarting the simulator to change`:** normal, if it isn't in every run. A project needs a service that was off, or `--without slim` came or went.
+- **`restarting the simulator to change`:** normal, if it isn't in every run. A project needs a service that was off, or `--without slim` came or
+  went.
 
 ## A test fails
 
 `ios-slim test Target/Class/test --without all` runs it nearly as Xcode would. If it passes there, look at the line that failed first.
 
-**It reads `.exists`, `.label` or `.count` right after a wait or a tap.** Probably the commonest cause. Waits and taps return sooner with ios-slim, and
-sooner still with animations off, so the rest of the screen may not be there yet. Wait for each element with
-`waitForExistence`, and for a text or a number [as an element that has it](fast-tests.md#wait-for-what-you-need-never-sleep). If it is
-something else, see [Is it ios-slim?](#is-it-ios-slim).
+**It reads `.exists`, `.label` or `.count` right after a wait or a tap.** Probably the commonest cause. Waits and taps return sooner with ios-slim,
+and sooner still with animations off, so the rest of the screen may not be there yet. Wait for each element with `waitForExistence`, and for a text or
+a number [as an element that has it](fast-tests.md#wait-for-what-you-need-never-sleep). If it is something else, see [Is it
+ios-slim?](#is-it-ios-slim).
 
 **The log's last summary says 0 failures, but `RESULT: failed`:** believe `RESULT`. After a crash XCTest starts again, and that summary is only about
 what came after. Crash reports are in `~/Library/Logs/DiagnosticReports`.
@@ -119,7 +120,8 @@ whatever a test launches a second time or after `app.terminate()`.
 
 - **It builds every time:** `git status --short` shows files that the tests themselves change. Put them in `.gitignore`, or in `"ignore"`, which
   replaces the default, `["*.md"]`. In a monorepo, leave out what isn't the app's: `"../../web/*"`.
-- **It tests old code:** code in a submodule or another repository isn't seen. Delete `.ios-slim/built.json` after changing it.
+- **It tests old code:** a file that git ignores and only a script of yours reads isn't seen, nor code outside the repository that the Xcode project
+  doesn't name as a local package. Delete `.ios-slim/built.json` after changing it.
 
 ## PROBLEM lines
 
@@ -128,8 +130,8 @@ A `PROBLEM` fails the run even if every test that ran passed.
 - **`not everything ran, only`:** a class has more tests than ran. See in `lane-N.log` where that class stops.
 - **`no such test, or it never ran`:** a misspelled name, or a file that isn't in the Xcode project. Swift Testing's names end in `()`:
   `'Target/Suite/test()'`, in quotes for the shell. If it names a whole target, `lane-N.log` has nothing of it: see there how far `xcodebuild` came.
-- **`couldn't read Xcode's result bundle`:** you named a Swift suite or test, or the test plan has several configurations, and only that bundle says
-  what ran. Run it again, or the whole target.
+- **`couldn't read Xcode's result bundle`:** you named a Swift suite or test, two have the same name, or the test plan has several configurations, and
+  only that bundle says what ran. Run it again, or one whole target.
 - **`tests were skipped, so nothing was tested`:** often the backend that the tests look for is down.
 - **`no test ran`, or `though no test failed`:** `xcodebuild` itself failed, for example to install or start something. Its reason is in `lane-N.log`.
 - **`the test runner crashed three times`:** it would crash in every test. The last one is named, and the reports are in

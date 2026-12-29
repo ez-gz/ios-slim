@@ -37,6 +37,7 @@ class Log:
         self.gave_way = self.unshared = self.unordered = False
         self.loaded = False   # ios-slim's library is in the test runner, and has said by now if it can't share classes
         self.swift_failed = False
+        self.host_crash = False
         self.rounds = {}      # test: [how often it failed, ran, was skipped]. More than once with --repeat
         self.test = None      # the one that has started and not ended
         self.open = {}        # the same for Swift Testing, which runs several at once: how many of each name
@@ -99,6 +100,8 @@ class Log:
         line = line.lstrip("\u200b")   # Swift Testing begins some of its lines with it
         if case := CASE.match(line):
             name, state = self.name(case, 1, 2, 3), case[4]
+            if self.test and self.test != name and state in ("passed", "skipped"):
+                return   # XCTest runs one at a time. A test can print another's result.
             self.ending = name.split("/")[0]
             self.test = name if state == "started" else None
             if state != "started":
@@ -116,6 +119,8 @@ class Log:
         elif line.startswith("Restarting after unexpected exit"):
             # xcodebuild prints it after an ordinary failure too: only a test that never ended counts.
             lost = self.lose()
+            if not lost and "failed" not in self.state.values():
+                self.host_crash = True
             self.crashed += lost[:1]
             for name in lost:
                 self.state[name] = "failed"   # with --repeat a later round may pass

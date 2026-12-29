@@ -80,14 +80,16 @@ more. ios-slim takes a picture and tries the test once more, and the report name
 **Verdict** (`ios_slim/report.py`). It comes from each test's own line, [never from the last summary](lessons.md#signals-that-mislead). The run fails
 if
 
-- a test failed, crashed, or started and never ended;
+- a test failed, crashed, started and never ended, or stalled and was skipped the second time;
+- the test runner crashed before a test had started;
 - of a target that was to run, nothing ran and nothing ended. One without any tests is fine if the log shows its end;
 - a class ran only partly or not at all. The library in the runner first says every class and its number of tests, and these are counted off. A stock
   run has no library, so it lacks this check;
 - a test ran fewer times than `--repeat` and the test plan's configurations ask for. If it was skipped in one of its rounds, one round in each
   configuration is enough: Swift Testing doesn't repeat a skip;
 - a test you named didn't run, no test ran, or all were skipped. Xcode says nothing about a misspelled Swift Testing name, and the log has only the
-  test's short name. The full ones come from Xcode's result bundle. If they are needed and it can't be read, that fails the run too;
+  test's short name, which two tests can share. The full ones come from Xcode's result bundle. If they are needed and it can't be read, that fails
+  the run too;
 - `xcodebuild` says it failed though no test did, or a `"request"` command failed or wasn't done 10 s after the tests;
 - the runner crashed three times, three lanes didn't come up, or `"timeout"` was reached.
 
@@ -403,7 +405,9 @@ after a launch. The same method now looks at each library once per name. iOS 26.
 
 `xcodebuild test` plans the build again (~14 s), and even `test-without-building` loads the project (~5 s) unless it gets the `.xctestrun` file.
 ios-slim compares names, sizes and times, also the time that `cp -p` can't bring back, of the files git sees, in the whole repository, because an app
-in a monorepo uses code beside it. If git ignores the project folder, the files inside it count too. `"prepare"` runs only when files came or went, or
+in a monorepo uses code beside it. What git doesn't show counts too: the files in submodules, linked folders and the project's local Swift packages,
+an `.xcconfig` file given to `xcodebuild`, and ignored code, plists, test plans and `.xcconfig` files, but not other checkouts inside yours.
+`"prepare"` runs only when files came or went, or
 a project definition changed: the usual files of XcodeGen, Tuist and CocoaPods, any file whose name is in the command, and YAML and JSON files whose
 name is anywhere in those, as with `include`. Is yours called by a script or a Makefile? Name it in the command: `make project # app.yaml`. **Can go
 wrong:** [it builds too often, or misses a change](troubleshooting.md#it-tests-old-code-or-builds-every-time). **Without ios-slim:**
