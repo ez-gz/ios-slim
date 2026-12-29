@@ -34,10 +34,10 @@ def build(args, log):
     if mode == "disabled":
         data = {"TestConfigurations": [{"Name": "Off", "IsEnabled": False, "TestTargets": []}]}
     swift_targets = []
-    if mode in ("swiftui", "quiet", "both"):
+    if mode in ("swiftui", "quiet", "both", "empty-swift"):
         swift_targets.append("UI")
     if mode in ("both", "mixed", "unshared", "unshared-fail", "unshared-error", "unshared-cut",
-                "absent", "namesakes", "swift", "old-swift", "late-result", "nested", "german-mixed"):
+                "absent", "namesakes", "empty-swift", "same-short", "swift", "old-swift", "late-result", "nested", "german-mixed"):
         swift_targets.append("Unit")
     for swift in swift_targets:
         bundle = products / (swift + ".xctest")
@@ -124,6 +124,17 @@ def run(args, log):
         folder = None
     if folder and mode != "unshared":
         say("ios-slim: loaded into the test runner")
+    if mode == "host-crash":
+        say("Restarting after unexpected exit, crash, or test timeout")
+    if mode in ("empty-swift", "same-short"):
+        say("Test Suite 'Selected tests' passed.")
+        count = 2 if mode == "same-short" else 1
+        for _ in range(count):
+            say("◇ Test holds() started.\n✔ Test holds() passed after 0.1 seconds.")
+        say(f"✔ Test run with {count} tests passed after 0.1 seconds.")
+        if mode == "empty-swift":
+            say("Test Suite 'Selected tests' passed.\n✔ Test run with 0 tests passed after 0.1 seconds.")
+        return 0
     if mode == "unfit":
         with open(config.scratch("first") + "/unfit", "a") as f:   # as `slim_unfit` does
             f.write("sendEvent:\nhitPoint: (v16, not v24)\nsendEvent:\n")
@@ -241,6 +252,8 @@ def run(args, log):
             if mode == "missing" and name == "UI/Beta":
                 continue  # claimed, but the lane never ran it
             for method in methods:
+                if mode == "printed" and method == "testTwo":
+                    continue
                 if mode == "partial" and method == "testThree":
                     continue
                 if method == "testTwo":
@@ -252,6 +265,10 @@ def run(args, log):
                         continue
                 case = "Test Case '-[%s %s]'" % (name.replace("/", "."), method)
                 say(case, "started.")
+                if mode == "skips-one":
+                    yield   # recorded as running before the skip
+                if mode == "printed":
+                    say("Test Case '-[UI.Alpha testTwo]' passed (0.1 seconds).")
                 if mode == "lost" and method == "testOne":
                     say('ios-slim: lost tap, made again: "Save" Button, lost: nothing was listening')
                 if mode in ("over", "not-over") and method == "testTwo":
@@ -280,7 +297,7 @@ def run(args, log):
                         say("Wait for app to idle")
                         os.utime(log.name, (time.time() - 25,) * 2)
                         yield
-                    if mode == "twice" or mode in ("stall", "stall-fail", "asserted", "configurations") and not skip:
+                    if mode == "twice" or mode in ("stall", "stall-fail", "stall-skip", "asserted", "configurations") and not skip:
                         if mode == "asserted":
                             say("/Sample.swift:9: error: -[UI.Alpha testTwo] : wrong total")
                         say("Wait for app to idle")
@@ -291,7 +308,7 @@ def run(args, log):
                 failed = method == "testTwo" and second_fails or mode in ("many", "endless")
                 if failed:
                     say(f"/Sample.swift:9: error: -[UI.Alpha {method}] : wrong total")
-                skip_second = mode in ("skips-one", "skips-once") or (mode == "german-disabled" and i > rounds / 2)
+                skip_second = mode in ("skips-one", "skips-once", "stall-skip") or (mode == "german-disabled" and i > rounds / 2)
                 skipped = mode == "skips" or (method == "testTwo" and skip_second)
                 say(case, "failed" if failed else "skipped" if skipped else "passed", f"({i}.0 seconds).")
         say("Test Suite 'All tests' passed.")

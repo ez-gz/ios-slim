@@ -13,6 +13,71 @@ if not GIT.exists():
 
 
 class TestBuild(Command):
+    def rebuild_after_edit(self, path, **env):
+        builds = self.home / "builds"
+        builds.unlink(missing_ok=True)
+        for text, count in (("first", 1), (None, 1), ("second", 2)):
+            if text:
+                path.write_text(text)
+            self.ends(self.launch("pass", "--build", **env), 0, r"built \(.*\)")
+            self.assertEqual(builds.read_text().split(), ["built"] * count)
+
+    def test_ignored_files_that_are_built(self):
+        self.tool("git", f'exec "{GIT}" "$@"')
+        subprocess.run(["git", "init", "-q"], check=True)
+        (self.project / ".gitignore").write_text("Local/\n")
+        (self.project / "Local").mkdir()
+        for name in ("Generated.swift", "Secrets.xcconfig"):
+            with self.subTest(name=name):
+                self.rebuild_after_edit(self.project / "Local" / name)
+
+    def test_a_nested_checkout_is_not_built(self):
+        self.tool("git", f'exec "{GIT}" "$@"')
+        subprocess.run(["git", "init", "-q"], check=True)
+        (self.project / ".gitignore").write_text("ignored/\n")
+        for name in ("ignored/worktree", "worktree"):
+            with self.subTest(name=name):
+                (self.project / name).mkdir(parents=True)
+                subprocess.run(["git", "init", "-q", name], check=True)
+                self.ends(self.launch("pass", "--build"), 0, r"built \(.*\)")
+                (self.project / name / "Other.swift").write_text("theirs")
+                before = (self.home / "builds").read_text()
+                self.ends(self.launch("pass", "--build"), 0, r"built \(.*\)")
+                self.assertEqual((self.home / "builds").read_text(), before)
+
+    def test_sources_below_a_directory_link(self):
+        self.tool("git", f'exec "{GIT}" "$@"')
+        subprocess.run(["git", "init", "-q"], check=True)
+        shared = self.base / "Shared Kit"
+        shared.mkdir()
+        (self.project / "Kit").symlink_to(shared)
+        self.rebuild_after_edit(shared / "Größe.swift")
+
+    def test_sources_inside_a_submodule(self):
+        self.tool("git", f'exec "{GIT}" "$@"')
+        subprocess.run(["git", "init", "-q"], check=True)
+        kit = self.project / "Kit"
+        subprocess.run(["git", "init", "-q", "Kit"], check=True)
+        subprocess.run(["git", "update-index", "--add", "--cacheinfo", "160000," + "1" * 40 + ",Kit"], check=True)
+        self.rebuild_after_edit(kit / "Price.swift")
+
+    def test_a_local_package_outside_the_checkout(self):
+        project = self.project / "Sample.xcodeproj"
+        project.mkdir()
+        (project / "project.pbxproj").write_text('{ isa = XCLocalSwiftPackageReference; relativePath = "../Shared Kit"; }')
+        kit = self.base / "Shared Kit"
+        (kit / "Sources").mkdir(parents=True)
+        (kit / "Package.swift").touch()
+        self.rebuild_after_edit(kit / "Sources/Price.swift")
+
+    def test_an_external_build_settings_file(self):
+        self.settings(build=["-xcconfig", "../Local Settings.xcconfig"])
+        self.rebuild_after_edit(self.base / "Local Settings.xcconfig")
+
+    def test_an_environment_build_settings_file(self):
+        path = self.base / "Override.xcconfig"
+        self.rebuild_after_edit(path, XCODE_XCCONFIG_FILE=str(path))
+
     def test_without_git_in_a_path_with_spaces(self):
         (self.bin / "git").unlink()
         self.project = self.project.rename(self.base / "My App")

@@ -5,6 +5,32 @@ from support import Command, ROOT, until
 
 
 class TestReport(Command):
+    def test_restart_before_the_first_test(self):
+        _, out = self.finish(self.launch("host-crash", "UI"), 1)
+        self.assertIn("unexpected exit", out)
+
+    def test_a_test_cannot_print_its_siblings_pass(self):
+        result, out = self.finish(self.launch("printed", "UI"), 1)
+        self.assertNotIn("UI/Alpha/testTwo", result["tests"])
+        self.assertIn("1 of the 2 tests of UI/Alpha", out)
+
+    def test_a_stall_then_a_skip_is_no_recovery(self):
+        _, out = self.finish(self.launch("stall-skip", "UI"), 1)
+        self.assertIn("stalled", out)
+        self.assertEqual(self.failures(), ["UI/Alpha/testTwo"])
+
+    def test_a_trial_alone_does_not_suggest_an_empty_rerun(self):
+        _, out = self.finish(self.launch("fail", "UI", "--without", "all"), 1)
+        self.assertNotIn("ios-slim test --failed", out)
+        self.assertIn("ios-slim test UI", out)
+
+    def test_short_names_cannot_prove_which_tests_ran(self):
+        for mode, args in (("same-short", ["Unit", "--repeat", "2"]), ("empty-swift", ["Unit", "UI"])):
+            with self.subTest(mode=mode):
+                (self.work / "built.json").unlink(missing_ok=True)
+                _, out = self.finish(self.launch(mode, *args), 1)
+                self.assertIn("couldn't read Xcode's result bundle", out)
+
     def test_rerun_command_quotes_the_plan(self):
         _, out = self.finish(self.launch("fail", "--plan", "My Plan", "UI"), 1)
         self.assertIn("ios-slim test --failed --plan 'My Plan'", out)

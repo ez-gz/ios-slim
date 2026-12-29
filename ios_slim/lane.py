@@ -1,6 +1,6 @@
 """Run and watch one lane's xcodebuild attempts for runner.py.
 Never let a retry erase an earlier failure or leave a process using a returned simulator."""
-import contextlib, glob, json, os, re, select, subprocess, time
+import contextlib, glob, json, os, re, select, shlex, subprocess, time
 
 from . import build, child, config, slim, xclog, xctestrun
 
@@ -35,6 +35,10 @@ class Lane:
                 if not self.retry_after_stall(log, detail, seen_stalls, skip, no_retry):
                     break
                 skip = sorted(set(skip) | set(log.finished()))
+            for test in seen_stalls:
+                if self.history.state.get(test) == "skipped":
+                    self.history.state[test] = "failed"
+                    self.history.errors.setdefault(test, []).append("stalled and then skipped. Check the skip reason in the lane log")
         finally:
             os.remove(path)
             # The app's output isn't in the log, so the libraries write it here (slim_unfit).
@@ -155,25 +159,35 @@ class Lane:
 
     def needs_names(self):
         """Only the finished result bundle can confirm a Swift suite or test by name, and that it ran in each configuration."""
-        for item in filter(self.plan.may_be_swift, self.chosen):
+        swift = list(filter(self.plan.may_be_swift, self.chosen))
+        # A short name can stand for two tests, or belong to the other target.
+        if sum(self.history.swift_runs) > sum("/" not in n for n in self.history.state):
+            return True
+        if self.plan.args.tests and len({t.split("/")[0] for t in swift}) > 1:
+            return True
+        for item in swift:
             if self.plan.bundle_count([item]) > 1 or ("/" in item and not xclog.seen(self.history.state, item)):
                 return True
         return False
 
     def resolve_swift_names(self, expected):
         """Gives Swift Testing's tests their whole names, from the newest result bundle. `expected`: say so if it can't be read."""
+        needed = self.needs_names()
         try:
             path = max(glob.glob(glob.escape(self.derived) + "/Logs/Test/*.xcresult"), key=os.path.getmtime)
             command = ["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", path, "--compact"]
             out = subprocess.run(command, capture_output=True, text=True, timeout=60)
             self.history.exact(json.loads(out.stdout)["testNodes"])
+            if needed and any("/" not in n for n in self.history.state):
+                raise ValueError("unresolved Swift Testing names")
         except (ValueError, KeyError, OSError, subprocess.TimeoutExpired) as error:
-            if self.needs_names():
-                targets = " ".join(sorted({t.split("/")[0] for t in self.chosen}))
+            if needed:
+                targets = {t.split("/")[0] for t in self.chosen}
+                again = " or ".join("ios-slim test " + shlex.quote(self.plan.target_names[t]) for t in sorted(targets))
                 self.results.problems.append(
                     f"couldn't read Xcode's result bundle ({type(error).__name__}), and nothing else says in which suite "
                     "and configuration a Swift Testing test ran. "
-                    f"Run it again, or the whole target: ios-slim test {targets}. Please report it at {config.ISSUES}")
+                    f"Try one whole target: {again}. Please report it at {config.ISSUES}")
             elif expected:
                 self.results.say(f"couldn't check the full Swift Testing names in the result bundle ({type(error).__name__}). "
                                  f"The result still counts, with the log's short names. Please report it at {config.ISSUES}")
