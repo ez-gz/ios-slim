@@ -19,9 +19,12 @@ enum Session {
         method_exchangeImplementations(launch, ours)
     }
 
+    /// True once the app has started over with `app`'s arguments. False: it has to be launched.
     static func handOver(_ app: XCUIApplication) -> Bool {
+        guard isFresh, let listening = Shared.read("session"), !listening.isEmpty else { return false }
         // Another app that happens to be running must not get this one's launch: hence its id.
-        guard isFresh, let listening = Shared.read("session"), !listening.isEmpty, (app.value(forKey: "bundleID") as? String) == listening, app.state == .runningForeground || app.state == .runningBackground else { return false }
+        guard (app.value(forKey: "bundleID") as? String) == listening else { return false }
+        guard app.state == .runningForeground || app.state == .runningBackground else { return false }
         app.activate()
         commandID += 1
         let me = "\(ProcessInfo.processInfo.processIdentifier)-\(commandID)"

@@ -27,6 +27,13 @@ def kinds(text, seconds):
 
 
 class Examples(unittest.TestCase):
+    def test_line_length(self):
+        for folder in ("ios_slim", "tests", "bench", "inject"):
+            for path in (Path(ROOT) / folder).rglob("*"):
+                if path.suffix in (".py", ".sh", ".swift", ".c", ".m") or path.parent.name == "bin":
+                    for number, line in enumerate(path.read_text().splitlines(), 1):
+                        self.assertLessEqual(len(line), 140, f"{path.relative_to(ROOT)}:{number}")
+
     def test_docstrings_show_what_is_printed(self):
         for module, arguments in ((where, ["plain.log"]), (compare, ["before", "--", "after"])):
             code, out = tool(module.__name__, *arguments)
@@ -53,14 +60,16 @@ class Reading(unittest.TestCase):
     def test_a_crash_costs_until_the_tests_go_on(self):
         run, = runs.load(FIXTURES + "/plain.log")
         self.assertEqual([(a.test.split("/")[-1], a.state, round(a.seconds, 1)) for a in run.attempts],
-                         [("testRounding", "passed", 0.0), ("testCheckout", "passed", 12.3), ("testCrash", "lost", 20.0), ("testEmpty", "failed", 9.0)])
+                         [("testRounding", "passed", 0.0), ("testCheckout", "passed", 12.3),
+                          ("testCrash", "lost", 20.0), ("testEmpty", "failed", 9.0)])
         self.assertEqual(run.states()["ShopUITests/CartTests/testCrash"], "failed")
 
     def test_a_swift_test_that_crashed_and_then_passed_failed(self):
         attempts, _ = runs.read(["◇ Test buy() started.", "Restarting after unexpected exit, crash, or test timeout",
                                  "◇ Test buy() started.", "✔ Test buy() passed after 0.1 seconds."])
         self.assertEqual(runs.Run("one", attempts).states(), {"buy()": "failed"})
-        attempts, _ = runs.read(["◇ Test buy() started.", "➜ Test buy() skipped.", "Restarting after unexpected exit", "✔ Test buy() passed after 0.1 seconds."])
+        attempts, _ = runs.read(["◇ Test buy() started.", "➜ Test buy() skipped.",
+                                 "Restarting after unexpected exit", "✔ Test buy() passed after 0.1 seconds."])
         self.assertEqual(runs.Run("one", attempts).states(), {"buy()": "failed"})
 
     def test_a_folder_of_runs_is_each_of_them_with_all_lanes(self):
@@ -80,7 +89,8 @@ class Reading(unittest.TestCase):
     def test_parallel_logs_compare_with_the_others(self):
         found = runs.load(FIXTURES + "/parallel.log") + runs.load(FIXTURES + "/before")
         runs.same_names(found)
-        self.assertEqual(found[0].states(), {"CartTests/testCheckout": "passed", "SearchTests/testEmpty": "failed", "SearchTests/testObjC": "passed"})
+        self.assertEqual(found[0].states(), {"CartTests/testCheckout": "passed", "SearchTests/testEmpty": "failed",
+                                            "SearchTests/testObjC": "passed"})
         self.assertIn("CartTests/testCheckout", found[1].states())
         self.assertIn("Parallel testing", tool("where", "parallel.log")[1])
 
@@ -112,7 +122,8 @@ class Where(unittest.TestCase):
 
     def test_a_tap_keeps_what_belongs_to_it(self):
         steps = [(0, 0, 'Tap "a" Button'), (0, 1, "Wait for com.a.b to idle"), (1, 1, 'Find the "a" Button'),
-                 (2, 0, "Application is configured to skip UI interruption handling"), (2, 1, "Synthesize event"), (3, 1, "Wait for com.a.b to idle")]
+                 (2, 0, "Application is configured to skip UI interruption handling"),
+                 (2, 1, "Synthesize event"), (3, 1, "Wait for com.a.b to idle")]
         tap, = where.pieces(attempt(steps, 5))
         self.assertEqual((tap.kind, tap.seconds, tap.idle), ("taps", 5, 3))
 

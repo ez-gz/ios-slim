@@ -19,8 +19,7 @@ struct ChangeWatch {
     private static var count: UInt64 { shared?.pointee ?? 0 }
 
     /// The count before the look that is next, and before the one that found nothing.
-    private var before = Self.count
-    private var last: UInt64?
+    private var before = Self.count, last: UInt64?
 
     mutating func pause(until deadline: Date) {
         let start = Date(), end = min(deadline, start.addingTimeInterval(Self.limit))

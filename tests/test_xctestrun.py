@@ -1,12 +1,12 @@
 import json, plistlib
 
-from ios_slim import queue
+from ios_slim import queue, xctestrun
 from support import Command, until
 
 
 class TestPlan(Command):
     def test_stock_run_uses_unmodified_settings_and_one_lane(self):
-        p = self.launch("stock", "--without", "all", lanes=2)
+        p = self.launch("stock", "UI", "--without", "all", lanes=2)
         until((self.home / "inside").exists)
         with queue.locked() as (state, _):
             job, = state["jobs"].values()
@@ -18,6 +18,13 @@ class TestPlan(Command):
         call, = self.calls()
         original, = (self.work / "build").rglob("*.xctestrun")
         self.assertEqual(call["data"], plistlib.loads(original.read_bytes()))
+
+    def test_a_stock_run_adds_nothing_to_a_bare_target(self):
+        keys = ("EnvironmentVariables", "UITargetAppEnvironmentVariables", "TestingEnvironmentVariables")
+        for given, target in (({}, {}), ({"PORT": "1"}, {k: {"PORT": "1"} for k in keys})):
+            run = {"UI": {"IsUITestBundle": True}}
+            xctestrun.prepare(run, None, {"without": ["all"]}, {}, given)
+            self.assertEqual(run, {"UI": {"IsUITestBundle": True, **target}})
 
     def test_what_the_project_skips_runs_when_it_is_named(self):
         settings = self.project / ".ios-slim.json"
@@ -66,7 +73,7 @@ class TestPlan(Command):
         self.finish(self.launch("pass", "--backwards", "--share", "tests", "UI"))
         env = self.calls()[0]["data"]["UI"]["EnvironmentVariables"]
         self.assertEqual((env["IOS_SLIM_BACKWARDS"], env["IOS_SLIM_SHARE"]), ("1", "tests"))
-        for scenario, target in (("unordered", "UI"), ("mixed", "Unit")):
+        for scenario, target in (("unordered", "UI"), ("silent", "UI"), ("mixed", "Unit")):
             _, out = self.finish(self.launch(scenario, "--backwards", target), 1)
             self.assertIn("nothing ran backwards", out)
 

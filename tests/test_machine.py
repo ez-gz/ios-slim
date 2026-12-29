@@ -24,7 +24,8 @@ class Guards(Sandbox):
         machine.log_hang("an old note", [])
         for idle, free, code, why in [(8, 20, 0, "would open"), (7, 20, 0, "need 8%"), (8, 19, 0, "need 20%"),
                                       (8, 9, 1, "need 10%")]:
-            with self.subTest(idle=idle, free=free), patch.object(machine, "reading", return_value=self.reading(cpu_idle=idle, mem_free=free)), \
+            reading = self.reading(cpu_idle=idle, mem_free=free)
+            with self.subTest(idle=idle, free=free), patch.object(machine, "reading", return_value=reading), \
                     patch.object(build, "libraries", return_value=None), redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(cli.doctor(), code)
                 text = out.getvalue()
@@ -49,7 +50,8 @@ class Guards(Sandbox):
     @patch.object(machine, "sysctl_int", {"hw.optional.arm64": 1}.get)
     def test_missing_xcode_and_unwritable_folder_have_fixes(self):
         with patch.object(machine, "reading", return_value=self.reading()), \
-                patch("ios_slim.config.scratch", side_effect=PermissionError(13, "denied", "scratch")), redirect_stdout(io.StringIO()) as out:
+                patch("ios_slim.config.scratch", side_effect=PermissionError(13, "denied", "scratch")), \
+                redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.doctor(), 1)
         self.assertIn("ask the user to run: sudo xcode-select", out.getvalue())
         self.assertIn("this shell is sandboxed", out.getvalue())
@@ -92,6 +94,17 @@ class Guards(Sandbox):
             self.assertEqual(out.getvalue(), "stopped this run to protect the Mac: macOS reports critical memory pressure. "
                              "Don't start it again until \"ios-slim doctor\" exits 0.\n")
 
+    @patch("os.getppid", return_value=123)
+    def test_a_full_disk_does_not_disarm_the_guard(self, parent):
+        with patch.object(machine, "Meter") as meter, patch.object(machine, "ended", return_value=False), patch("os.kill") as kill, \
+                patch.object(machine, "HANGS", str(self.base / "nowhere/hangs.jsonl")), \
+                patch("os._exit", side_effect=SystemExit), redirect_stdout(io.StringIO()) as out:
+            meter.return_value.read.return_value = self.reading(pressure=machine.CRITICAL)
+            with self.assertRaises(SystemExit):
+                machine.main(["--watch", "123"])
+        kill.assert_called_once_with(123, signal.SIGTERM)
+        self.assertIn("stopped this run to protect the Mac", out.getvalue())
+
     def test_watch_does_not_stop_a_reused_pid(self):
         with patch.object(machine, "Meter") as meter, patch.object(machine, "ended", return_value=False), \
                 patch("os.getppid", side_effect=[123] * machine.STRIKES + [1]), patch("os.kill") as kill, \
@@ -115,6 +128,8 @@ class Guards(Sandbox):
         self.assertFalse(machine.mine_to_stop())
         clock.return_value += 1
         self.assertTrue(machine.mine_to_stop())
+        clock.return_value -= 3600
+        self.assertTrue(machine.mine_to_stop(), "the clock was set back")
 
     @patch("time.monotonic", return_value=100)
     def test_late_answer_is_not_the_next_probes_result(self, clock):
@@ -142,12 +157,17 @@ class Guards(Sandbox):
         self.assertTrue(machine.ended(p.pid, 5))   # not waited for: its pid is still there
         os.kill(p.pid, 0)
 
+    def test_no_process_can_start_when_the_guard_is_needed_most(self):
+        with patch("subprocess.run", side_effect=BlockingIOError(35, "Resource temporarily unavailable")):
+            self.assertEqual(machine.swapped_out(7), 7)
+
     def test_the_mac_itself_is_read(self):
         with patch.dict(os.environ, PATH="/usr/bin:/usr/sbin"), ThreadPoolExecutor(1) as pool:   # with a thread about, as in `doctor`
             pool.submit(int).result()
             self.assertIn("% idle, memory ", machine.line(machine.reading()))
 
     def test_a_stuck_probe_does_not_keep_the_reader_waiting(self):
-        code = "import os, time; from ios_slim import machine; machine.Canary(lambda _: time.sleep(20)); print('read', flush=True); os._exit(0)"
+        code = ("import os, time; from ios_slim import machine; machine.Canary(lambda _: time.sleep(20)); "
+                "print('read', flush=True); os._exit(0)")
         out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60)
         self.assertEqual(out.stdout, "read\n", out.stderr)

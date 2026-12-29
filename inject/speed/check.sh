@@ -12,7 +12,8 @@ library=(xcrun -sdk iphonesimulator clang -O2 -fobjc-arc -target "$target" -dyna
   -L "$(xcrun -sdk iphonesimulator --show-sdk-path)/usr/lib/swift" -lswiftCore conformances.c quiet.m looks.m -o "$out/speed.dylib")
 check=(xcrun -sdk iphonesimulator swiftc -Onone -target "$target" check.swift -o "$out/check")
 run=(xcrun simctl spawn "$SIM_UDID" "$out/check")
+platform=$(xcrun -sdk iphonesimulator --show-sdk-platform-path) || exit 3
 { "${library[@]}" && "${check[@]}" && "${run[@]}"; } || exit 3   # the last one: without the library, does anything run there?
 code=0
-SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$out/speed.dylib" "${run[@]}" "$(xcrun -sdk iphonesimulator --show-sdk-platform-path)/Developer" || code=$?
+SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$out/speed.dylib" "${run[@]}" "$platform/Developer" || code=$?
 case $code in 0|3) exit $code;; *) exit 1;; esac   # a crash is as bad as a wrong answer

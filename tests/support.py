@@ -66,7 +66,8 @@ class Sandbox(unittest.TestCase):
 
 @mac
 class Command(Sandbox):
-    THREE = r"""not run \(three simulators did not come up: fix what the lines above say\. If it isn't lane\.up, run "ios-slim doctor", and don't start again until it exits 0\.\)"""
+    THREE = (r"not run \(three simulators did not come up: fix what the lines above say\. "
+             r"""If it isn't lane\.up, run "ios-slim doctor", and don't start again until it exits 0\.\)""")
 
     def setUp(self):
         super().setUp()

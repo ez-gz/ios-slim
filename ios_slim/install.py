@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 COMMAND = ROOT / "bin/ios-slim"
 NAME = "ios-simulator-tests"
 SKILL = ROOT / "skills" / NAME / "SKILL.md"
+GUIDANCE = ("If this Mac has `ios-slim`, run iOS tests with `ios-slim test`, never `xcodebuild test`. "
+            "For any other use of a simulator: `ios-slim run -- COMMAND`.")
 
 
 def skills():
@@ -63,7 +65,8 @@ def install(doctor):
         raise RuntimeError(f"missing {SKILL}; run install from a complete checkout")
     link = Path.home() / ".local/bin/ios-slim"
     found = shutil.which("ios-slim")
-    if not found and link.is_symlink() and not link.exists() and link.readlink().name == "ios-slim":
+    broken = not found and link.is_symlink() and not link.exists()
+    if broken and link.readlink().name == "ios-slim":
         link.unlink()
     blocked = set(conflicts())
     for path in sorted(blocked):
@@ -79,8 +82,7 @@ def install(doctor):
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(SKILL, path)
         print(f"wrote {path}")
-    print("For the project's AGENTS.md or CLAUDE.md:\n"
-          "If this Mac has `ios-slim`, run iOS tests with `ios-slim test`, never `xcodebuild test`. For any other use of a simulator: `ios-slim run -- COMMAND`.")
+    print("For the project's AGENTS.md or CLAUDE.md:\n" + GUIDANCE)
     code = doctor()
     if str(link.parent) not in os.get_exec_path():
         use = link if link.resolve() == COMMAND else COMMAND
@@ -139,8 +141,28 @@ def clean_scratch(ids):
     empty(root)
 
 
+def lock_turns(home, locks):
+    """Keep every turn locked until cleanup ends, but remove only files we recognize."""
+    turns = []
+    for turn in home.glob("turn-*"):
+        if turn.is_symlink() or not turn.is_file():
+            continue
+        f = locks.enter_context(turn.open())
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise queue.Refused(f"{turn.name} is in use; wait for it to finish before uninstalling")
+        with contextlib.suppress(ValueError, TypeError):
+            if set(json.load(f)) == {"pid", "folder", "start"}:
+                turns.append(turn)
+    return turns
+
+
 def uninstall():
-    home = Path(config.HOME)
+    home, link = Path(config.HOME), Path.home() / ".local/bin/ios-slim"
+    other_clone = link.is_symlink() and link.resolve() != COMMAND and link.exists()
+    if other_clone and not os.environ.get("IOS_SLIM_HOME"):
+        raise queue.Refused(f"the ios-slim in use here is another clone; run `{link.resolve()} uninstall`")
     with queue.locked(uninstall=True) as (state, _), contextlib.ExitStack() as locks:
         if state["jobs"]:
             raise queue.Refused("a job is running; wait for it to finish before uninstalling")
@@ -150,17 +172,7 @@ def uninstall():
             if project:
                 raise queue.Refused(f"`lane.down` of {project} hasn't run yet, and after uninstalling it never would. Run it there "
                                     f"with IOS_SLIM_LANE={used.name.split('-')[1]}, delete {used}, and uninstall again")
-        turns = []
-        for turn in home.glob("turn-*"):
-            if not turn.is_symlink() and turn.is_file():
-                f = locks.enter_context(turn.open())
-                try:
-                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    raise queue.Refused(f"{turn.name} is in use; wait for it to finish before uninstalling")
-                with contextlib.suppress(ValueError, TypeError):
-                    if set(json.load(f)) == {"pid", "folder", "start"}:
-                        turns.append(turn)
+        turns = lock_turns(home, locks)
         timer = state.get("timer")
         if timer and timer["started"] not in (None, "unknown") and queue.started_at(timer["pid"]) == timer["started"]:
             with contextlib.suppress(ProcessLookupError):
@@ -180,7 +192,6 @@ def uninstall():
             removed(turn)
         clean_home(home)
     empty(home)
-    link = Path.home() / ".local/bin/ios-slim"
     if link.is_symlink() and link.resolve() != COMMAND:
         print(f"left {link} and the skill for agents: they belong to {link.resolve()}")
     else:

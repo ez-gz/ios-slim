@@ -37,10 +37,13 @@ print("XCTest's debug lines \(quick ? "" : "NOT ")found, any other text is \"\(t
 guard text == "7 of 7" else { exit(1) }
 
 func relative(_ p: UnsafeRawPointer) -> UnsafeRawPointer { p + Int(p.load(as: Int32.self)) }
+/// A relative pointer whose last bit says that it leads to a pointer.
 func maybeIndirect(_ p: UnsafeRawPointer) -> UnsafeRawPointer {
-    let o = p.load(as: Int32.self), to = p + Int(o & ~1)
-    return o & 1 == 1 ? to.load(as: UnsafeRawPointer.self) : to
+    let offset = p.load(as: Int32.self), to = p + Int(offset & ~1)
+    return offset & 1 == 1 ? to.load(as: UnsafeRawPointer.self) : to
 }
+/// How a conformance names its type: 0 by its descriptor, 1 by a pointer to that, 2 and 3 an Objective-C class.
+func kind(of conformance: UnsafeRawPointer) -> UInt32 { (conformance + 12).load(as: UInt32.self) >> 3 & 7 }
 func section(_ name: String) -> [UnsafeRawPointer] {
     (0..<_dyld_image_count()).flatMap { i -> [UnsafeRawPointer] in
         var size: UInt = 0
@@ -53,28 +56,28 @@ func section(_ name: String) -> [UnsafeRawPointer] {
 /// The metadata of a struct or enum (or `kinds`) that isn't generic and is ready as it is (one that has to be put together
 /// first may need a library that isn't there).
 func type(_ d: UnsafeRawPointer, _ kinds: [UInt32] = [17, 18]) -> UnsafeRawPointer? {
-    let flags = d.load(as: UInt32.self)
-    guard kinds.contains(flags & 0x1f), flags & 0x80 == 0, flags >> 16 & 3 == 0, (d + 12).load(as: Int32.self) != 0 else { return nil }
+    let flags = d.load(as: UInt32.self), isGeneric = flags & 0x80 != 0, isReady = flags >> 16 & 3 == 0
+    guard kinds.contains(flags & 0x1f), !isGeneric, isReady, (d + 12).load(as: Int32.self) != 0 else { return nil }
     typealias Accessor = @convention(thin) (Int) -> UnsafeRawPointer
     return unsafeBitCast(relative(d + 12), to: Accessor.self)(0)
 }
 
 var wrong = 0, yes = 0, protocols: [UnsafeRawPointer: Int] = [:]
 let reach = unsafeBitCast(dlsym(all, "slim_reach")!, to: Count.self)()
-print("\(use(true)) conformances in the table; the runtime asks it about \(["nothing", "iOS's types, NOT the app's", "every type"][Int(reach)])")
+let reached = ["nothing", "iOS's types, NOT the app's", "every type"][Int(reach)]
+print("\(use(true)) conformances in the table; the runtime asks it about \(reached)")
 guard use(true) > 0, reach > 0 else { exit(1) }
 // Every conformance there is: the table has it.
 for record in section("__swift5_proto") {
-    let c = maybeIndirect(record), kind = (c + 12).load(as: UInt32.self) >> 3 & 7
-    let p = maybeIndirect(c)
+    let c = maybeIndirect(record), p = maybeIndirect(c)
     protocols[p, default: 0] += 1
-    guard kind <= 1 else { continue }
+    guard kind(of: c) <= 1 else { continue }
     var d = relative(c + 4)
-    if kind == 1 { guard let to = d.load(as: UnsafeRawPointer?.self) else { continue }; d = to }
+    if kind(of: c) == 1 { guard let to = d.load(as: UnsafeRawPointer?.self) else { continue }; d = to }
     guard let t = type(d) else { continue }
     yes += 1
     let answer = ours(t, p)
-    if answer.kind == certainlyNot || answer.kind == thisOne && answer.conformance != c { wrong += 1 }
+    if answer.kind == certainlyNot || (answer.kind == thisOne && answer.conformance != c) { wrong += 1 }
 }
 print("\(yes) conformances of structs and enums, \(wrong) denied or mistaken for another")
 
@@ -89,10 +92,11 @@ extension Old: Mark {}
 extension NSArray: Mark {}
 extension CGRect: Mark {}
 @inline(never) func has<P>(_ value: Any, _: P.Type) -> Bool { value is P }
-let own: [(Any, Bool)] = [(Marked(), true), (Bare(), false), (Parent(), true), (Child(), true), (Alone(), false), (Old(), true), (NSObject(), false),
-    (Box(inside: Marked()), true), (Box(inside: Bare()), false), (Box(inside: Box(inside: Child())), true), (Box(inside: Box(inside: 1)), false),
-    (Box(inside: Marked?.none), true), (Box(inside: Bare?.none), false), (Box(inside: [Marked()]), false), ((1, 2), false),
-    (NSArray(), true), (NSDate(), false), (CGRect.zero, true), (CGPoint.zero, false)]
+let own: [(Any, Bool)] = [
+    (Marked(), true), (Bare(), false), (Parent(), true), (Child(), true), (Alone(), false), (Old(), true), (NSObject(), false),
+    (Box(inside: Marked()), true), (Box(inside: Bare()), false), (Box(inside: Box(inside: Child())), true),
+    (Box(inside: Box(inside: 1)), false), (Box(inside: Marked?.none), true), (Box(inside: Bare?.none), false),
+    (Box(inside: [Marked()]), false), ((1, 2), false), (NSArray(), true), (NSDate(), false), (CGRect.zero, true), (CGPoint.zero, false)]
 for (value, marked) in own where has(value, (any Mark).self) != marked { print("WRONG about \(Swift.type(of: value))"); wrong += 1 }
 
 // Any type with any protocol: the runtime by itself finds the same conformance, or none either. A witness table begins with
@@ -100,21 +104,22 @@ for (value, marked) in own where has(value, (any Mark).self) != marked { print("
 var random = SystemRandomNumberGenerator(), same = [0, 0], runtimeTime = 0.0, ourTime = 0.0
 let types = section("__swift5_types").compactMap { type(maybeIndirect($0)) }
 let common = protocols.sorted { $0.value > $1.value }.prefix(60).map(\.key)
+func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
 func compare(_ t: UnsafeRawPointer, _ p: UnsafeRawPointer) {
     _ = use(true)
-    var from = DispatchTime.now().uptimeNanoseconds
-    let answer = ours(t, p), tableTook = Double(DispatchTime.now().uptimeNanoseconds - from)
+    var from = now()
+    let answer = ours(t, p), tableTook = Double(now() - from)
     guard answer.kind == certainlyNot || answer.kind == thisOne else { return }
     _ = use(false)
-    from = DispatchTime.now().uptimeNanoseconds
+    from = now()
     let witnesses = runtime(t, p)
-    if answer.kind == certainlyNot { ourTime += tableTook; runtimeTime += Double(DispatchTime.now().uptimeNanoseconds - from) }
+    if answer.kind == certainlyNot { ourTime += tableTook; runtimeTime += Double(now() - from) }
     if witnesses?.load(as: UnsafeRawPointer?.self) != answer.conformance { wrong += 1 }
     same[answer.kind == thisOne ? 1 : 0] += 1
 }
 func forAWhile(_ body: () -> Void) { let end = Date().addingTimeInterval(9); while Date() < end { body() } }
 forAWhile { compare(types.randomElement(using: &random)!, common.randomElement(using: &random)!) }
-let held = section("__swift5_proto").map(maybeIndirect).filter { ($0 + 12).load(as: UInt32.self) >> 3 & 7 == 0 }
+let held = section("__swift5_proto").map(maybeIndirect).filter { kind(of: $0) == 0 }
 forAWhile { let c = held.randomElement(using: &random)!; if let t = type(relative(c + 4)) { compare(t, maybeIndirect(c)) } }
 
 // What only the front door answers: that a class, a tuple or a function doesn't conform.
@@ -131,10 +136,12 @@ func deny(_ t: UnsafeRawPointer, _ p: UnsafeRawPointer, _ kind: Int) {
 forAWhile { for p in [common, everyProtocol] { deny(classes.randomElement(using: &random)!, p.randomElement(using: &random)!, 0) } }
 let plain: [Any.Type] = [(Int, String).self, (() -> Void).self, (@MainActor @Sendable (Int) async throws -> String).self]
 for t in plain { for p in everyProtocol { deny(unsafeBitCast(t, to: UnsafeRawPointer.self), p, 1) } }
-print("\(classes.count) classes: \(noes[0]) pairs denied; \(plain.count) tuples and functions with \(everyProtocol.count) protocols: \(noes[1]) denied")
+print("\(classes.count) classes: \(noes[0]) pairs denied;",
+      "\(plain.count) tuples and functions with \(everyProtocol.count) protocols: \(noes[1]) denied")
 let count = Double(max(same[0], 1))
 print("\(types.count) types; \(same[0]) random pairs that don't conform and \(same[1]) that do; \(wrong) wrong in all;",
       String(format: "for a no the runtime took %.0f us, the table %.2f us", runtimeTime / count / 1e3, ourTime / count / 1e3))
 guard wrong == 0, use(true) > 0 else { exit(1) }
+let comparedEnough = yes > 1000 && same.min()! > 1000 && noes.min()! > 1000
 // A runtime as quick as the table would mean that the table was compared with itself.
-exit(yes > 1000 && same.min()! > 1000 && noes.min()! > 1000 && runtimeTime / count > 10_000 ? 0 : 3)
+exit(comparedEnough && runtimeTime / count > 10_000 ? 0 : 3)

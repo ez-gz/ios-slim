@@ -7,7 +7,8 @@ from . import child, config, queue, slim, xclog
 HERE = os.path.dirname(os.path.abspath(__file__))
 INJECT = os.path.join(os.path.dirname(HERE), "inject")
 CHECK = 300   # seconds that the check of the speed library may take: ~40 is usual
-PROJECT_INPUTS = re.compile(r"(.*/)?(project\.yml|Podfile(\.lock)?|(Project|Workspace|Tuist)\.swift|Tuist/.*)")   # `prepare` runs again when one changed
+PROJECT_INPUTS = re.compile(r"(.*/)?(project\.ya?ml|Podfile(\.lock|\.yaml)?|.*\.podspec(\.json)?|"
+                            r"(Project|Workspace|Tuist|Plugin|Package)\.swift|(Tuist|ProjectDescriptionHelpers)/.*)")
 
 
 class BuildFailed(Exception):
@@ -40,8 +41,10 @@ def files(root, ignore):
         for at, dirs, found in os.walk(root):
             dirs[:] = [d for d in dirs if d not in (".git", ".ios-slim", "DerivedData", "build")]
             names += [os.path.relpath(os.path.join(at, f), root) for f in found]
-    names = {n for n in names if n and "/.ios-slim" not in "/" + n}.difference(*(fnmatch.filter(names, i) for i in ignore))
-    return sorted(n for n in names if os.path.lexists(os.path.join(root, n)))
+    inputs = {n for n in names if n and "/.ios-slim" not in "/" + n}
+    for pattern in ignore:
+        inputs.difference_update(fnmatch.filter(names, pattern))
+    return sorted(n for n in inputs if os.path.lexists(os.path.join(root, n)))
 
 
 def fingerprint(root, names, *more):
@@ -49,10 +52,21 @@ def fingerprint(root, names, *more):
     for name in names:
         try:
             s = os.stat(os.path.join(root, name))
-            seen.update(f"{name}\0{s.st_mtime_ns}\0{s.st_size}\n".encode())
+            seen.update(f"{name}\0{s.st_mtime_ns}\0{s.st_ctime_ns}\0{s.st_size}\n".encode())   # `cp -p` restores mtime, not ctime
         except OSError:
             pass
     return seen.hexdigest()
+
+
+def definitions(root, names, prepare):
+    """Follow includes from standard project files and those named in `prepare`. Extra matches only cost a rebuild."""
+    found, new = [], [n for n in names if PROJECT_INPUTS.fullmatch(n) or os.path.basename(n.rstrip("/")) in prepare]
+    while new:
+        found.append(new.pop())
+        with contextlib.suppress(OSError), open(os.path.join(root, found[-1]), errors="replace") as f:
+            text = f.read()
+            new += [n for n in names if n.endswith((".yml", ".yaml", ".json")) and os.path.basename(n) in text and n not in found + new]
+    return sorted(found)
 
 
 @functools.lru_cache(None)
@@ -67,14 +81,17 @@ def look_for_runtime():
         listed = subprocess.run(["xcrun", "simctl", "list", "-j"], capture_output=True, text=True, check=True).stdout
         device, available = queue.kind_of_simulator(json.loads(listed), settings["device"])
         if not available:
-            raise SystemExit(f'no iOS simulator runtime here has an {device}. `xcodebuild -downloadPlatform iOS` gets one, or set "device" in {config.HOME}/config.json')
+            raise SystemExit(f'no iOS simulator runtime here has an {device}. `xcodebuild -downloadPlatform iOS` gets one, '
+                             f'or set "device" in {config.HOME}/config.json')
 
 
 def libraries(say):
     """The two libraries for this Xcode, built the first time."""
-    names = sorted(os.path.join(at, f) for at, _, found in os.walk(INJECT) for f in found if f.endswith((".swift", ".c", ".m", ".sh")))
+    names = []
+    for folder, _, files in os.walk(INJECT):
+        names.extend(os.path.join(folder, f) for f in files if f.endswith((".swift", ".c", ".m", ".sh")))
     seen = hashlib.sha256(xcode_version().encode())
-    for name in names:
+    for name in sorted(names):
         with open(name, "rb") as f:
             seen.update(f.read())
     folder = os.path.join(config.HOME, "lib", seen.hexdigest()[:16])
@@ -95,30 +112,34 @@ def libraries(say):
     return folder
 
 
+def prepare_project(root, settings, work, last, names, say):
+    prepare = settings["prepare"]
+    makes = fingerprint(root, definitions(root, names, prepare), prepare) if prepare else prepare
+    gone = "project" in last and not os.path.exists(os.path.join(root, last["project"]))   # git needn't know of one that is made
+    if prepare and (gone or (last.get("names"), last.get("makes")) != (names, makes)):
+        with open(work + "/prepare.log", "w+", errors="replace") as log:
+            with minutes("prepare", say):
+                failed = child.shell(prepare, cwd=root, stdout=log, stderr=log)
+            if failed:
+                log.seek(0)
+                say("\n".join(log.read().splitlines()[-15:]))
+                raise SystemExit(f"`{prepare}` failed. All of it: {os.path.relpath(log.name)}")
+        names = files(root, settings["ignore"])
+    return names, makes
+
+
 def for_testing(root, settings, work, say):
     """Path of the .xctestrun, built again only if something changed."""
     derived, stamp = work + "/build", work + "/built.json"
     names = files(root, settings["ignore"])
-    try:
-        with open(stamp) as f:
-            last = json.load(f)
-    except (OSError, ValueError):
-        last = {}
-    makes = fingerprint(root, filter(PROJECT_INPUTS.fullmatch, names), settings["prepare"])
-    gone = "project" in last and not os.path.exists(os.path.join(root, last["project"]))   # git needn't know of one that is made
-    if settings["prepare"] and (gone or (last.get("names"), last.get("makes")) != (names, makes)):
-        with open(work + "/prepare.log", "w+", errors="replace") as log:
-            with minutes("prepare", say):
-                failed = child.shell(settings["prepare"], cwd=root, stdout=log, stderr=log)
-            if failed:
-                log.seek(0)
-                say("\n".join(log.read().splitlines()[-15:]))
-                raise SystemExit(f"`{settings['prepare']}` failed. All of it: {os.path.relpath(log.name)}")
-        names = files(root, settings["ignore"])
+    last = {}
+    with contextlib.suppress(OSError, ValueError), open(stamp) as f:
+        last = json.load(f)
+    names, makes = prepare_project(root, settings, work, last, names, say)
     which = config.find_xcode(root, settings)   # in a new checkout `prepare` has only just made it
-    now = fingerprint(root, names, which, settings["scheme"], settings["plan"], settings["prepare"],
-                      settings["build"], settings["compileCache"], xcode_version())
-    if last.get("fingerprint") == now and os.path.exists(last.get("xctestrun", "")):
+    current = fingerprint(root, names, os.path.realpath(root), which, settings["scheme"], settings["plan"], settings["prepare"],
+                          settings["build"], settings["compileCache"], xcode_version())
+    if last.get("fingerprint") == current and os.path.exists(last.get("xctestrun", "")):
         return last["xctestrun"]
     look_for_runtime()
     command = build_command(root, derived, which, settings, say)
@@ -126,8 +147,9 @@ def for_testing(root, settings, work, say):
     for old in config.list_dir(products):
         if old.endswith(".xctestrun"):
             os.remove(os.path.join(products, old))
-    with open(stamp, "w") as f:   # what is there now is about to change, also if this build fails
-        json.dump({"names": names, "makes": makes, "project": which[1]}, f)
+    inputs = {"names": names, "makes": makes, "project": which[1]}
+    with open(stamp, "w") as f:   # invalidate the old build even if this one fails
+        json.dump(inputs, f)
     with minutes("waiting for the build turn", say):
         turn = queue.take_turn("build", say=say)   # two compiles at once take longer than one after the other, and stall the Mac
     start = time.time()
@@ -146,7 +168,7 @@ def for_testing(root, settings, work, say):
         raise BuildFailed(f"(build, {time.time() - start:.0f} s). All of it: {os.path.relpath(work)}/build.log")
     path = select_plan(root, settings, which, made)
     with open(stamp, "w") as f:
-        json.dump({"names": names, "makes": makes, "project": which[1], "fingerprint": now, "xctestrun": path}, f)
+        json.dump({**inputs, "fingerprint": current, "xctestrun": path}, f)
     say(f"build: {time.time() - start:.0f} s")
     return path
 
@@ -157,13 +179,15 @@ def select_plan(root, settings, which, made):
         others = []
         with contextlib.suppress(SystemExit):
             others = [s for s in config.schemes(root, which) if s != settings["scheme"]]
-        raise SystemExit(f'the scheme "{settings["scheme"]}" has no tests to run; add a test target to its Test action, or name another scheme '
-                         f'in {config.FILE}: {{"scheme": "NAME"}}' + (f'. The others are {", ".join(others[:20])}' if others else ""))
+        hint = f'. The others are {", ".join(others[:20])}' if others else ""
+        raise SystemExit(f'the scheme "{settings["scheme"]}" has no tests to run; add a test target to its Test action, '
+                         f'or name another scheme in {config.FILE}: {{"scheme": "NAME"}}{hint}')
     made.sort(key=os.path.getmtime)
     if len(made) > 1:
         plans = sorted(os.path.basename(m).split("_iphonesimulator")[0].replace(settings["scheme"] + "_", "", 1) for m in made)
-        raise SystemExit(f'the scheme has {len(made)} test plans ({", ".join(plans)}). Say which: --plan NAME, or "plan": "NAME" in {config.FILE}')
-    return made[-1]
+        raise SystemExit(f'the scheme has {len(made)} test plans ({", ".join(plans)}). '
+                         f'Say which: --plan NAME, or "plan": "NAME" in {config.FILE}')
+    return made[0]
 
 
 def build_command(root, derived, which, settings, say):
@@ -173,8 +197,8 @@ def build_command(root, derived, which, settings, say):
     if settings["compileCache"] and re.search(r"\s", root):
         say("compileCache is off: Xcode can't map a folder whose name has a space in it")
     elif settings["compileCache"]:
-        # The checkouts' own folders are written as /^src and /^dd in what is built, so that two checkouts' files are the same.
-        command += ["COMPILATION_CACHE_ENABLE_CACHING=YES", f"COMPILATION_CACHE_CAS_PATH={config.HOME}/.compiled",   # Spotlight reads ~/.cache, and leaves out a dot folder in it
+        # Map checkout paths to /^src and /^dd for identical builds. Spotlight skips the dot folder, not ~/.cache itself.
+        command += ["COMPILATION_CACHE_ENABLE_CACHING=YES", f"COMPILATION_CACHE_CAS_PATH={config.HOME}/.compiled",
                     "COMPILATION_CACHE_LIMIT_SIZE=10G", "CLANG_ENABLE_PREFIX_MAPPING=YES", "SWIFT_ENABLE_PREFIX_MAPPING=YES",
                     "CLANG_ENABLE_PROJECT_PREFIX_MAPPING=YES", "SWIFT_ENABLE_PROJECT_PREFIX_MAPPING=YES",
                     f"SWIFT_OTHER_PREFIX_MAPPINGS={derived}=/^dd", f"CLANG_OTHER_PREFIX_MAPPINGS={derived}=/^dd"]
@@ -189,12 +213,9 @@ def runtime(udid):
 
 
 def speed_check_result(lib, udid):
-    """The speed library answers a question of the Swift runtime's in its place. It is used only with an iOS where it has
-    been seen to give the runtime's own answers (inject/speed/check.swift): True. False: it gave others. None: a new one,
-    which is checked at the first run's end, after the report, so that a caller who doesn't wait for it loses nothing."""
-    with contextlib.suppress(OSError, ValueError, TypeError):
-        with open(lib + "/checked.json") as f:
-            return json.load(f).get(runtime(udid))
+    """Does the library agree with Swift on this iOS? None means unchecked: verify after reporting so callers needn't wait."""
+    with contextlib.suppress(OSError, ValueError, TypeError), open(lib + "/checked.json") as f:   # stock runs have no lib
+        return json.load(f).get(runtime(udid))
 
 
 def check_speed(lib, udid, say):
@@ -208,9 +229,8 @@ def check_speed(lib, udid, say):
     if code == 3:
         raise RuntimeError(out.strip()[-300:])
     path, known = lib + "/checked.json", {}
-    with contextlib.suppress(OSError, ValueError):
-        with open(path) as f:
-            known = json.load(f)
+    with contextlib.suppress(OSError, ValueError), open(path) as f:
+        known = json.load(f)
     with open(path + ".new", "w") as f:
         json.dump({**known, ios: code == 0}, f)
     os.replace(path + ".new", path)

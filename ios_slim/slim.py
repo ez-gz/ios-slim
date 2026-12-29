@@ -1,16 +1,12 @@
-"""Turns off the iOS services tests don't need, before the simulator boots, except for its very first boot.
+"""Disable unneeded iOS services before boot. Never slim the first boot or change services outside our list.
+With a macOS memory-sharing bug, slimming cut 208 processes and 9 GB to 113 and 3.8 GB two minutes after boot.
+Without the bug: 0.9 GB slim, stock not measured.
 
-One simulator, two minutes after a boot: 208 processes and 9.0 GB with everything on, 113 and 3.8 GB without. That was
-on a macOS with a bug that keeps simulators from sharing memory. Without the bug: 0.9 GB slim, stock not measured.
+Writing launchd's undocumented file in /private/var/tmp saves 80 launchctl calls and a restart. Stop strays after boot.
+`simctl erase` keeps the file, `simctl clone` loses it, `simctl boot --disabledJob` does nothing.
+The technique and part of the list come from simslim (github.com/MobAI-App/simslim, MIT).
 
-A simulator's launchd reads which services are off from a file in /private/var/tmp when it starts, so writing them there
-first costs one boot, instead of a boot, 80 launchctl calls and a restart. The idea is simslim's
-(github.com/MobAI-App/simslim, MIT), as is part of the list. Apple doesn't document the file: what a boot ignores is stopped
-with launchctl afterwards. `simctl erase` keeps the file, `simctl clone` doesn't copy it. `simctl boot --disabledJob` is
-meant for this and does nothing.
-
-Not on the list, each for a reason. Before adding one, boot with it off and look at the simulator's processes: something may
-ask for it for ever.
+Before adding a service, boot without it and check for endless retries. Leave these on:
   sleepd: with it off SpringBoard retried it 1,000 times a second, a whole core plus another in logging.
   gamed: Xcode asks for it at every app launch a test makes, and waited 10 s each time.
   companionappd, companionmessagesd, eventkitsyncd, nanoappregistryd, nanomapscd, NPKCompanionAgent: iOS turns them back on
@@ -74,7 +70,11 @@ def labels(keep=()):
     if unknown:
         raise SystemExit(f"ios-slim: nothing called {', '.join(unknown)} to keep; `ios-slim slim --list` has the names")
     kept = {k.removeprefix("com.apple.") for k in keep}
-    return {"com.apple." + job for group, jobs in GROUPS.items() if group not in kept for job in jobs.split() if job not in kept}
+    off = set()
+    for group, jobs in GROUPS.items():
+        if group not in kept:
+            off.update("com.apple." + job for job in jobs.split() if job not in kept)
+    return off
 
 
 def needs(app):
@@ -82,9 +82,8 @@ def needs(app):
     found = set()
     for folder in [app] + [os.path.join(app, "Frameworks", f) for f in config.list_dir(app + "/Frameworks")]:
         name = os.path.splitext(os.path.basename(folder))[0]
-        with contextlib.suppress(OSError, ValueError, plistlib.InvalidFileException):
-            with open(folder + "/Info.plist", "rb") as f:
-                name = plistlib.load(f).get("CFBundleExecutable", name)
+        with contextlib.suppress(OSError, ValueError, plistlib.InvalidFileException), open(folder + "/Info.plist", "rb") as f:
+            name = plistlib.load(f).get("CFBundleExecutable", name)
         for binary in (os.path.join(folder, name), os.path.join(folder, name + ".debug.dylib")):
             if os.path.isfile(binary):
                 out = subprocess.run(["otool", "-L", binary], capture_output=True, text=True).stdout
@@ -99,9 +98,9 @@ simctl = functools.partial(queue.simctl, timeout=600, check=False)
 
 def device(udid):
     for devices in json.loads(simctl("list", "devices", "-j", check=True).stdout)["devices"].values():
-        for device in devices:
-            if device["udid"] == udid:
-                return device
+        for one in devices:
+            if one["udid"] == udid:
+                return one
     raise SystemExit(f"ios-slim: no simulator {udid}")
 
 
@@ -116,7 +115,9 @@ def _read(udid):
     except FileNotFoundError:
         return {}
     except (OSError, ValueError, plistlib.InvalidFileException) as error:
-        raise RuntimeError(f"{_store(udid)} isn't what it was in the iOS versions ios-slim knows ({error}), so ios-slim leaves it alone and can't use this simulator. Please report it: {config.ISSUES}. Until then use `xcodebuild test`")
+        raise RuntimeError(f"{_store(udid)} isn't what it was in the iOS versions ios-slim knows ({error}), "
+                           "so ios-slim leaves it alone and can't use this simulator. "
+                           f"Please report it: {config.ISSUES}. Until then use `xcodebuild test`")
 
 
 def _write(udid, off):
@@ -132,8 +133,8 @@ def _write(udid, off):
 
 def _wait_booted(udid):
     # After a restart of the Mac the iOS runtime takes up to a minute to mount, and booting fails until it has.
-    for attempt in range(12):
-        out = simctl("bootstatus", udid, "-b")
+    for _ in range(12):
+        out = simctl("bootstatus", udid, "-b", supervised=True)
         if out.returncode == 0:
             return
         time.sleep(5)
@@ -141,15 +142,12 @@ def _wait_booted(udid):
 
 
 def shared_keep(keep):
-    """What any project on this Mac has asked to keep. The queue lends the same simulators to all of them, and changing the
-    services costs a restart: this way it happens once for each new need, not every time the project changes."""
+    """Keep the union across projects so switching projects doesn't require a simulator restart."""
     labels(keep)   # refuse a typo before sharing it
     path = config.HOME + "/keep.json"
-    try:
-        with open(path) as f:
-            saved = KEEP.intersection(json.load(f))
-    except (OSError, ValueError, TypeError):
-        saved = set()
+    saved = set()
+    with contextlib.suppress(OSError, ValueError, TypeError), open(path) as f:
+        saved = KEEP.intersection(json.load(f))
     if not set(keep) <= saved:
         saved |= set(keep)
         config.ensure_home()
@@ -160,12 +158,9 @@ def shared_keep(keep):
 
 
 def boot(udid, keep=(), slim=True, say=lambda text: None, manual=False):
-    """Boots it slim, or makes a booted one so. Returns once it can be used.
-
-    A new one first boots with everything on. In its first minutes iOS sets itself up and writes thousands of log lines a
-    second, and with the log service off each of them asks launchd for it and waits. That held up runningboardd until app
-    launches hung for 20 s and more, and the next boot had it still. It is also where simslim saw Spotlight grow without end
-    if Siri's assistantd was off (iOS 26.4)."""
+    """Wait for a usable simulator. First boot logs thousands of lines a second. Without logging each waits on launchd,
+    blocking runningboardd and hanging launches for 20 s even after reboot. With assistantd off, simslim also saw
+    unbounded Spotlight growth on iOS 26.4."""
     off = labels(keep) if slim else set()
     one = device(udid)
     if manual and udid != os.environ.get("SIM_UDID"):
@@ -174,17 +169,21 @@ def boot(udid, keep=(), slim=True, say=lambda text: None, manual=False):
             raise queue.Refused("ios-slim looks after this simulator. Run `ios-slim test --without slim` for every service")
     booted = one["state"] == "Booted"
     new = not os.path.exists(one["dataPath"] + "/Library/SpringBoard")
+    if one["state"] == "Booting":   # whoever began it was stopped
+        _wait_booted(udid)
+        booted = True
     if off and new and not booted:
         _write(udid, set())   # an erased one still has its old list
         _wait_booted(udid)
         booted = True
     if booted:
         store = _read(udid)
-        wrong = [label for label in labels() if store.get(label, False) != (label in off)]
-        if wrong:
+        lacking, extra = [label for label in labels() - off if store.get(label)], [label for label in off if not store.get(label)]
+        # A few that should be off but aren't: iOS turned them on again as it booted (three do in iOS 26.5), and would after a restart too.
+        if lacking or len(extra) > 9:
             if not new:
-                say(f"restarting the simulator to change {len(wrong)} services")
-            simctl("shutdown", udid)
+                say(f"restarting the simulator to change {len(lacking) + len(extra)} services")
+            simctl("shutdown", udid, supervised=True)
             booted = False
     if not booted:
         _write(udid, off)
@@ -194,8 +193,7 @@ def boot(udid, keep=(), slim=True, say=lambda text: None, manual=False):
 
 
 def _still_on(udid, off):
-    """{"domain/service": whether it runs} of those that launchd lists all the same: it doesn't list one that is off. None if its
-    answer can't be read."""
+    """Map listed services to whether they run. Disabled services aren't listed. None means unreadable output."""
     found, read = {}, 0
     for domain in (f"user/{os.getuid()}", "system"):
         _, section, listed = simctl("spawn", udid, "launchctl", "print", domain).stdout.partition("services = {")
@@ -215,11 +213,13 @@ def _stop_strays(udid, off, say):
             f"Please report it: {config.ISSUES}")
         return
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        list(pool.map(lambda target: simctl("spawn", udid, "launchctl", "bootout", target), [target for target, runs in on.items() if runs]))
+        running = [target for target, runs in on.items() if runs]
+        list(pool.map(functools.partial(simctl, "spawn", udid, "launchctl", "bootout"), running))
 
 
 def main(arguments):
-    p = argparse.ArgumentParser(prog="ios-slim slim", description="Turns off what tests don't need in one simulator. It stays off across restarts.")
+    p = argparse.ArgumentParser(prog="ios-slim slim",
+                                description="Turns off what tests don't need in one simulator. It stays off across restarts.")
     p.add_argument("udid", nargs="?", metavar="UDID", help="simulator id; without one, list the groups")
     p.add_argument("--undo", action="store_true", help="turn everything on ios-slim's list back on")
     p.add_argument("--list", action="store_true", help="the groups")
@@ -233,6 +233,8 @@ def main(arguments):
         print("simulator: everything on ios-slim's list is on. What somebody turned off that isn't on it stays off")
         return
     off, on = labels(), _still_on(a.udid, labels())
-    names = sorted({target.rpartition("/")[2] for target in on or ()})
-    print(f"simulator: {len(off)} services should be off; how many are, can't be read" if on is None else
-          f"simulator: {len(off) - len(names)} of {len(off)} services off" + (f"; still on: {', '.join(names)}" if names else ""))
+    if on is None:
+        print(f"simulator: {len(off)} services should be off; how many are, can't be read")
+        return
+    names = sorted({target.rpartition("/")[2] for target in on})
+    print(f"simulator: {len(off) - len(names)} of {len(off)} services off" + (f"; still on: {', '.join(names)}" if names else ""))

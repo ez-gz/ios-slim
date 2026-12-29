@@ -32,7 +32,7 @@ ios-slim test ──▶ runner ──▶ queue ──▶ machine          ios-sl
 
 There is no server. The state is one JSON file behind a lock. Every command takes the lock, removes callers that are gone, decides who is next, saves,
 and lets go. A job *is* its process (pid and start time), so a killed agent needs no cleanup. Its `xcodebuild` is stopped within 3 s, and its lanes
-are lent again after 5.
+are lent again after 5. A run that is stopped while a simulator boots leaves it to the same 5 s, and whoever gets it next waits for that boot.
 
 The rules, in order:
 
@@ -81,17 +81,25 @@ more. ios-slim takes a picture and tries the test once more, and the report name
 if
 
 - a test failed, crashed, or started and never ended;
+- of a target that was to run, nothing ran and nothing ended. One without any tests is fine if the log shows its end;
 - a class ran only partly or not at all. The library in the runner first says every class and its number of tests, and these are counted off. A stock
   run has no library, so it lacks this check;
-- a test you named didn't run, no test ran, or all were skipped. Xcode says nothing about a misspelled Swift Testing name. The full names come from
-  Xcode's result bundle. If it can't be read, ios-slim checks the short names in the log, and warns if that matters;
-- `xcodebuild` says it failed though no test did, or a `"request"` command failed;
+- a test ran fewer times than `--repeat` and the test plan's configurations ask for. If it was skipped in one of its rounds, one round in each
+  configuration is enough: Swift Testing doesn't repeat a skip;
+- a test you named didn't run, no test ran, or all were skipped. Xcode says nothing about a misspelled Swift Testing name, and the log has only the
+  test's short name. The full ones come from Xcode's result bundle. If they are needed and it can't be read, that fails the run too;
+- `xcodebuild` says it failed though no test did, or a `"request"` command failed or wasn't done 10 s after the tests;
 - the runner crashed three times, three lanes didn't come up, or `"timeout"` was reached.
 
-Skipped tests don't fail a run. The line above the verdict counts them.
+Skipped tests don't fail a run. The line above the verdict counts them: those of which no round passed.
+
+**`xcodebuild` doesn't have the last word.** Once every target has ended and nothing was printed for 3 s, ios-slim stops it, which saves 15 to 30 s of
+putting its results together. By then each test's own end has been read, so what is given up is only an error of `xcodebuild`'s about itself. A
+`TEST EXECUTE FAILED` that did arrive fails the run, also one printed while it is being stopped.
 
 **Trials.** `--failed` runs what fails with the project's own settings. A run with `--without`, or with other `--animations` than the project's, changes
-nothing in that list: a pass there would hide a failure that is still to be fixed.
+nothing in that list: a pass there would hide a failure that is still to be fixed. With `--repeat`, or several configurations, a test leaves the list
+once every round has passed.
 
 ## Contracts
 
@@ -114,6 +122,12 @@ written when the tests are over, so a run that was stopped has none. `failures/`
 
 **`lane.up`** in `.ios-slim.json` is any command. It gets the same two variables, and may append `NAME=value` lines to the file `$IOS_SLIM_ENV`: they
 reach the app and the tests on that lane. It has 10 minutes. `lane.down` runs when the lane has been unused for `lane.idle` seconds.
+
+**A test plan with several configurations** has to run each test once in each, times `--repeat`. A configuration that is off isn't counted, nor is
+one for the tests that it leaves out by name (`SkipTestIdentifiers`, `OnlyTestIdentifiers` in the `.xctestrun` file). Not seen: a test that is
+missing in a configuration that picks tests by their tags; one that is missing in all of them, unless its class says how many tests it has, and
+that count is for all configurations together; an argument of a Swift Testing test that is missing in one. Such a run gives no simulator back between
+two classes: the class it left would miss a configuration.
 
 Inside ios-slim:
 
@@ -379,8 +393,10 @@ after a launch. The same method now looks at each library once per name. iOS 26.
 ### No build when nothing changed
 
 `xcodebuild test` plans the build again (~14 s), and even `test-without-building` loads the project (~5 s) unless it gets the `.xctestrun` file.
-ios-slim compares names, times and sizes of the files git sees, in the whole repository, because an app in a monorepo uses code beside it. If git
-ignores the project folder, the files inside it count too. `"prepare"` runs only when files came or went, or a project definition changed. **Can go
+ios-slim compares names, sizes and times, also the time that `cp -p` can't bring back, of the files git sees, in the whole repository, because an app
+in a monorepo uses code beside it. If git ignores the project folder, the files inside it count too. `"prepare"` runs only when files came or went, or
+a project definition changed: the usual files of XcodeGen, Tuist and CocoaPods, any file whose name is in the command, and YAML and JSON files whose
+name is anywhere in those, as with `include`. Is yours called by a script or a Makefile? Name it in the command: `make project # app.yaml`. **Can go
 wrong:** [it builds too often, or misses a change](troubleshooting.md#it-tests-old-code-or-builds-every-time). **Without ios-slim:**
 `build-for-testing` once, then `test-without-building -xctestrun FILE`.
 
@@ -401,8 +417,9 @@ unless you set `"compileCache": true`, and in a folder whose name has a space.
 `launch()` costs about 6 s, 3 to 4 of them XCTest's own session. If the app says that it can start over, a test's first `launch()` hands it the new
 arguments and environment. ios-slim closes sheets and the keyboard, your code resets what the app remembers, and the test goes on. It is a real launch
 when the test launches again or calls `terminate()` first, when something on the screen won't close in 5 s, and when the app hasn't said in 8 s that
-it heard, or isn't done after 17. **Can go wrong:** what your reset forgets leaks into the next test. **Without ios-slim:** one launched app in a
-static variable, a file with the arguments, and a Darwin notification. [How to add it](fast-tests.md#start-over-instead-of-launching-the-app).
+it heard, or isn't done after 17. **Can go wrong:** what your reset forgets leaks into the next test, and so does work still running in the
+background. **Without ios-slim:** one launched app in a static variable, a file with the arguments, and a Darwin notification. [How to add
+it](fast-tests.md#start-over-instead-of-launching-the-app).
 
 ### Animations off
 
@@ -414,7 +431,8 @@ in the app](fast-tests.md#turn-animations-off). **Without ios-slim:** that call 
 
 A UI test can't run a program on the Mac, and an `xcodebuild` for each class that needs its own data cost ~20 s. The test writes a file, and ios-slim
 runs your `"request"` command and hands back what it printed. **Can go wrong:** a command that fails fails the run, even if the test ignores it. One
-that takes over 30 s looks like a stall. **Without ios-slim:** a simulator sees the Mac's `/tmp`, so a file and a small loop will do.
+that takes over 30 s looks like a stall. The simulator isn't given back while one is going or waiting, for 10 s at most; then it is ended. **Without
+ios-slim:** a simulator sees the Mac's `/tmp`, so a file and a small loop will do.
 
 ### A backend for each lane, kept warm
 

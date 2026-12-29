@@ -73,6 +73,18 @@ class Install(Sandbox):
         self.assertEqual(self.link.read_text(), "keep")
         self.assertIn("name: foreign", self.skill.read_text())
 
+    def test_uninstall_leaves_another_clone_alone(self):
+        other = self.base / "other/ios-slim"
+        other.parent.mkdir()
+        other.write_text("")
+        self.link.parent.mkdir(parents=True)
+        self.link.symlink_to(other)
+        with patch.dict(os.environ):
+            os.environ.pop("IOS_SLIM_HOME", None)
+            with self.assertRaisesRegex(queue.Refused, f"run `{other.resolve()} uninstall`"):
+                install.uninstall()
+        self.assertFalse((self.user / "deleted").exists())
+
     def test_another_command_on_path(self):
         self.tool("ios-slim", "exit 1")
         with redirect_stdout(io.StringIO()) as out:

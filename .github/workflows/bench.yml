@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       rounds: {description: "Rounds (~10 minutes each)", default: "3"}
-      kinds: {description: "What to time, see bench/plain.sh", default: "xcode ios-slim"}
+      kinds: {description: "What to time, see bench/plain.sh", default: "xcode unchanged ios-slim"}
 permissions: {contents: read}
 jobs:
   bench:

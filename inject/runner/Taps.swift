@@ -13,11 +13,12 @@ enum Taps {
     /// Inside a test whose end asks `failIfLate`. Elsewhere, as in Swift Testing, a tap ends when XCTest says so.
     nonisolated(unsafe) static var watched = false
     nonisolated(unsafe) static weak var target: XCUIElement?
-    nonisolated(unsafe) static var nowhere = 0
+    nonisolated(unsafe) static var nowhere = 0   // how often XCTest has found no place in `target` to hit
     /// Why the app says that the last tap can't have done anything (inject/app/Lost.swift), if it does.
     nonisolated(unsafe) static var lost: String?
+    /// Where XCTest last said an element can be hit, when it wasn't for a tap.
     nonisolated(unsafe) private static var place: AnyObject?
-    nonisolated(unsafe) private static var inFlight: DispatchSemaphore?
+    nonisolated(unsafe) private static var inFlight: DispatchSemaphore?   // signaled at the last tap's real end
     private static var asks = 0
 
     // MARK: Before a tap
@@ -47,7 +48,7 @@ enum Taps {
 
     // MARK: After a tap
 
-    private final class Once: @unchecked Sendable {
+    private final class Once: @unchecked Sendable {   // whoever claims it calls the tap's completion
         private let lock = NSLock()
         private var done = false
         func claim() -> Bool { lock.withLock { defer { done = true }; return !done } }
@@ -60,18 +61,19 @@ enum Taps {
         inFlight = nil
     }
 
-    private final class Late: @unchecked Sendable {
+    private final class Late: @unchecked Sendable {   // what XCTest found wrong with a tap after the test had gone on
         private let lock = NSLock()
         private var error: String?
         func set(_ text: String) { lock.withLock { error = text } }
-        func take() -> String? { lock.withLock { defer { error = nil }; return error } }
+        var text: String? { lock.withLock { error } }
     }
-    nonisolated private static let late = Late()
+    /// A new one for each test: an error that comes when its test is over fails no other.
+    nonisolated(unsafe) private static var late = Late()
 
-    /// XCTest found something wrong with a tap after the test had gone on: the test fails all the same.
     static func failIfLate() {
         finishLast()
-        if let error = late.take() { XCTFail("a tap failed: \(error)") }
+        if let error = late.text { XCTFail("a tap failed: \(error)") }
+        late = Late()
     }
 
     /// XCTest sends every touch through this method and waits ~0.3 s for its completion, though the finger is down for 50 ms
@@ -82,27 +84,19 @@ enum Taps {
     /// A device button doesn't go through that method, and fails the test while a touch is still ending. So it waits too, and if it
     /// can't be made to, no tap ends early.
     static func endEarly() {
-        guard let method = Shared.method(NSClassFromString("XCTRunnerDaemonSession"), "synthesizeEvent:completion:", "@32@0:8@16@?24"),
+        let daemon: AnyClass? = NSClassFromString("XCTRunnerDaemonSession")
+        guard let method = Shared.method(daemon, "synthesizeEvent:completion:", "@32@0:8@16@?24"),
               let press = Shared.method(XCUIDevice.self, "pressButton:", "v24@0:8q16") else { return }
         let selector = NSSelectorFromString("synthesizeEvent:completion:")
-        typealias Completion = @convention(block) (Bool, NSError?) -> Void
         typealias Send = @convention(c) (AnyObject, Selector, AnyObject, @escaping Completion) -> AnyObject?
         let original = unsafeBitCast(method_getImplementation(method), to: Send.self)
         let send: @convention(block) (AnyObject, AnyObject, @escaping Completion) -> AnyObject? = { session, event, completion in
             finishLast()
-            guard tapping, watched, takesBoolAndError(completion as AnyObject) else { return original(session, selector, event, completion) }
-            let finished = DispatchSemaphore(value: 0), once = Once(), start = Date().timeIntervalSince1970
+            let endsEarly = tapping && watched && takesBoolAndError(completion as AnyObject)
+            guard endsEarly else { return original(session, selector, event, completion) }
+            let finished = DispatchSemaphore(value: 0), once = Once(), late = late, start = Date().timeIntervalSince1970
             inFlight = finished
-            DispatchQueue.global(qos: .userInteractive).async {
-                while !once.isDone, Date().timeIntervalSince1970 - start < 2 {
-                    let said = Shared.read("touch.ack")?.split(separator: " ", maxSplits: 1) ?? []
-                    if let lifted = said.first.flatMap({ Double($0) }), lifted > start {
-                        if once.claim() { lost = said.count > 1 ? String(said[1]) : nil; completion(true, nil) }
-                        return
-                    }
-                    usleep(2000)
-                }
-            }
+            DispatchQueue.global(qos: .userInteractive).async { completeWhenHandled(completion, once, since: start) }
             return original(session, selector, event) { ok, error in
                 if once.claim() { completion(ok, error) } else if !ok { late.set(error?.localizedDescription ?? "XCTest doesn't say why") }
                 finished.signal()
@@ -110,9 +104,25 @@ enum Taps {
         }
         method_setImplementation(method, imp_implementationWithBlock(send))
         typealias Press = @convention(c) (AnyObject, Selector, Int) -> Void
-        let button = unsafeBitCast(method_getImplementation(press), to: Press.self)
-        let wait: @convention(block) (AnyObject, Int) -> Void = { finishLast(); button($0, NSSelectorFromString("pressButton:"), $1) }
-        method_setImplementation(press, imp_implementationWithBlock(wait))
+        let originalPress = unsafeBitCast(method_getImplementation(press), to: Press.self)
+        let finishThenPress: @convention(block) (AnyObject, Int) -> Void = { device, button in
+            finishLast()
+            originalPress(device, NSSelectorFromString("pressButton:"), button)
+        }
+        method_setImplementation(press, imp_implementationWithBlock(finishThenPress))
+    }
+
+    private typealias Completion = @convention(block) (Bool, NSError?) -> Void
+
+    /// Reads `touch.ack` until the app says that a finger has lifted since `start`, for 2 s at most: "<time>" or "<time> lost: …".
+    nonisolated private static func completeWhenHandled(_ completion: Completion, _ once: Once, since start: TimeInterval) {
+        while !once.isDone, Date().timeIntervalSince1970 - start < 2 {
+            let said = Shared.read("touch.ack")?.split(separator: " ", maxSplits: 1) ?? []
+            guard let lifted = said.first.flatMap({ Double($0) }), lifted > start else { usleep(2000); continue }
+            guard once.claim() else { return }
+            lost = said.count > 1 ? String(said[1]) : nil
+            return completion(true, nil)
+        }
     }
 
     /// The method's types say only "a block". This one is called from here, and with other arguments it would crash.
@@ -133,33 +143,40 @@ enum Taps {
         let selector = NSSelectorFromString("hitPoint:")
         typealias Find = @convention(c) (AnyObject, Selector, UnsafeMutableRawPointer?) -> AnyObject?
         let original = unsafeBitCast(method_getImplementation(method), to: Find.self)
-        func isNowhere(_ found: AnyObject?) -> Bool {
-            guard let result = found as? NSObject, result.responds(to: NSSelectorFromString("hitPoint")),
-                  let point = (result.value(forKey: "hitPoint") as? NSValue)?.cgPointValue else { return false }
-            return point.x < 0 && point.y < 0
-        }
         let find: @convention(block) (AnyObject, UnsafeMutableRawPointer?) -> AnyObject? = { asked, error in
             let found = original(asked, selector, error)
-            guard tapping else { place = found; return found }
+            guard tapping, Thread.isMainThread else { place = found; return found }
             guard isNowhere(found) else { return found }
             nowhere += 1
             guard nowhere > 1 else { return found }
-            tapping = false   // the looks below are not the tap
-            defer { tapping = true }
-            let start = Date()
-            while Date().timeIntervalSince(start) < 3 {
-                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-                // XCTest's own check, which comes through here too. It looks at the whole screen: a snapshot of the element
-                // alone knows nothing of what is over it.
-                place = nil
-                guard MainActor.assumeIsolated({ target?.isHittable == true }), let place, !isNowhere(place) else { continue }
-                print(String(format: "ios-slim: a covered button was clear after %.1f s", Date().timeIntervalSince(start)))
-                return place
-            }
-            print("ios-slim: a button stayed covered for 3 s; XCTest taps its middle")
-            return found
+            return placeOnceClear() ?? found
         }
         method_setImplementation(method, imp_implementationWithBlock(find))
+    }
+
+    nonisolated private static func isNowhere(_ found: AnyObject?) -> Bool {
+        guard let result = found as? NSObject, result.responds(to: NSSelectorFromString("hitPoint")),
+              let point = (result.value(forKey: "hitPoint") as? NSValue)?.cgPointValue else { return false }
+        return point.x < 0 && point.y < 0   // off the screen: how XCTest says so
+    }
+
+    /// Where `target` can be hit, as soon as nothing covers it; nil if that takes more than 3 s.
+    nonisolated private static func placeOnceClear() -> AnyObject? {
+        tapping = false   // the looks below are not the tap
+        defer { tapping = true }
+        let start = Date()
+        while Date().timeIntervalSince(start) < 3 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            // XCTest's own check, which comes through `hitPoint:` too and sets `place`. It looks at the whole screen: a snapshot
+            // of the element alone knows nothing of what is over it.
+            place = nil
+            let isHittable = MainActor.assumeIsolated { target?.isHittable == true }
+            guard isHittable, let place, !isNowhere(place) else { continue }
+            print(String(format: "ios-slim: a covered button was clear after %.1f s", Date().timeIntervalSince(start)))
+            return place
+        }
+        print("ios-slim: a button stayed covered for 3 s; XCTest taps its middle")
+        return nil
     }
 }
 

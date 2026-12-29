@@ -5,7 +5,6 @@
 //
 // The runtime asks dyld first, which answers "this one", "certainly not" or "don't know", and reads everything only after a
 // "don't know": all a simulator's dyld says about most. Here dyld gets a table of every conformance the libraries hold.
-// ios-slim loads this into the app (DYLD_INSERT_LIBRARIES); nothing of it is in the app itself.
 //
 // Why the table's answer is the runtime's (ProtocolConformance.cpp, Metadata.cpp `equalContexts`): it compares protocols by
 // address, and types by their descriptor's address when the descriptor says it is unique. For any other type, and a pair
@@ -34,6 +33,10 @@ enum { thisOne = 0, dontKnow = 2, certainlyNot = 3 };
 MAYBE Answer _dyld_find_protocol_conformance(const void *protocol, const void *type, const void *descriptor);
 MAYBE const void *_dyld_get_shared_cache_range(size_t *length);
 MAYBE bool dyld_shared_cache_some_image_overridden(void);
+
+enum { KIND = 0, SUPERCLASS = 1, DATA = 4, DESCRIPTOR = 8 };   // words of a type's metadata; bit 1 of DATA: a class is Swift's
+enum { aTuple = 0x301, aFunction = 0x302, firstAddress = 0x800 };   // its KIND; a class has an address there
+enum { DESCRIPTOR_KIND = 0x1f, IS_UNIQUE = 0x40, aClass = 16, anEnum = 18 };   // its descriptor's flags; 17 is a struct
 
 #define SLOTS (1u << 19)   // 4 MB
 #define TWICE (1ull << 47)   // an address has 47 bits: this one, and the 16 above for a piece of the hash, are free
@@ -69,12 +72,12 @@ static const void *typeOf(const int32_t *conformance) {
 // Where the pair is, or the empty slot where it would go. What a slot leads to stays: dyld never unloads a library with
 // Swift in it, and the runtime relies on that too.
 static _Atomic uint64_t *slot(const void *protocol, const void *type, uint64_t *found) {
-  uint64_t h = mix(protocol, type);
-  for (uint32_t i = (uint32_t)h % SLOTS;; i = (i + 1) % SLOTS) {
-    uint64_t s = *found = atomic_load_explicit(&slots[i], memory_order_acquire);
-    if (!s) return &slots[i];
-    const int32_t *conformance = (const int32_t *)(s & (TWICE - 1));
-    if (s >> 48 == h >> 48 && relativeMaybeIndirect(conformance) == protocol && typeOf(conformance) == type) return &slots[i];
+  uint64_t hash = mix(protocol, type);
+  for (uint32_t i = (uint32_t)hash % SLOTS;; i = (i + 1) % SLOTS) {
+    uint64_t entry = *found = atomic_load_explicit(&slots[i], memory_order_acquire);
+    if (!entry) return &slots[i];
+    const int32_t *conformance = (const int32_t *)(entry & (TWICE - 1));
+    if (entry >> 48 == hash >> 48 && relativeMaybeIndirect(conformance) == protocol && typeOf(conformance) == type) return &slots[i];
   }
 }
 
@@ -95,7 +98,8 @@ static void added(const struct mach_header *header, intptr_t slide) {
     if (!protocol) continue;
     uint64_t there;
     _Atomic uint64_t *at = slot(protocol, type, &there);
-    atomic_store_explicit(at, there ? there | TWICE : (uintptr_t)conformance | mix(protocol, type) >> 48 << 48, memory_order_release);
+    uint64_t entry = there ? there | TWICE : (uintptr_t)conformance | mix(protocol, type) >> 48 << 48;
+    atomic_store_explicit(at, entry, memory_order_release);
     held += !there;
   }
 }
@@ -103,13 +107,13 @@ static void added(const struct mach_header *header, intptr_t slide) {
 Answer slim_conformance(const void *protocol, const void *descriptor) {
   Answer unknown = {dontKnow, 0};
   if (!ready() || !protocol || !descriptor) return unknown;
-  uint32_t flags = *(const uint32_t *)descriptor, kind = flags & 0x1f;
-  if (!(flags & 0x40) || kind < 16 || kind > 18) return unknown;   // compared by name, or no class, struct or enum
-  uint64_t s;
-  slot(protocol, descriptor, &s);
-  if (s & TWICE) return unknown;
-  if (s) return (Answer){thisOne, (const void *)(s & (TWICE - 1))};
-  return kind == 16 ? unknown : (Answer){certainlyNot, 0};   // a class may inherit it
+  uint32_t flags = *(const uint32_t *)descriptor, kind = flags & DESCRIPTOR_KIND;
+  if (!(flags & IS_UNIQUE) || kind < aClass || kind > anEnum) return unknown;   // compared by name, or something else
+  uint64_t entry;
+  slot(protocol, descriptor, &entry);
+  if (entry & TWICE) return unknown;
+  if (entry) return (Answer){thisOne, (const void *)(entry & (TWICE - 1))};
+  return kind == aClass ? unknown : (Answer){certainlyNot, 0};   // a class may inherit it
 }
 
 // The runtime asks dyld only about types in the shared cache, iOS's: about the app's own it reads everything. So its
@@ -121,9 +125,10 @@ static const void *range(size_t *length) {
   if (!_dyld_get_shared_cache_range) { if (length) *length = 0; return NULL; }
   const char *start = _dyld_get_shared_cache_range(length), *lowest = (const char *)(1ull << 32);
   Dl_info asks;
-  if (start < lowest || !dladdr(__builtin_return_address(0), &asks) || !asks.dli_sname || !strstr(asks.dli_sname, "ConformanceState")
-      || leftOut() || !_dyld_find_protocol_conformance
-      || !dyld_shared_cache_some_image_overridden || !dyld_shared_cache_some_image_overridden()) return start;
+  if (start < lowest || !dladdr(__builtin_return_address(0), &asks)) return start;
+  if (!asks.dli_sname || !strstr(asks.dli_sname, "ConformanceState")) return start;
+  if (leftOut() || !_dyld_find_protocol_conformance || !dyld_shared_cache_some_image_overridden) return start;
+  if (!dyld_shared_cache_some_image_overridden()) return start;
   cache = start;
   cacheEnd = start + *length;
   *length = (size_t)(cacheEnd - lowest);
@@ -131,12 +136,15 @@ static const void *range(size_t *length) {
 }
 
 static bool inCache(const void *at) { return (const char *)at >= cache && (const char *)at < cacheEnd; }
+static bool isIOSs(const void *protocol, const void *type, const void *descriptor) {
+  return inCache(protocol) && (inCache(type) || inCache(descriptor));
+}
 static atomic_bool asked;
 static Answer find(const void *protocol, const void *type, const void *descriptor) {
   if (!_dyld_find_protocol_conformance) return (Answer){dontKnow, 0};
   Answer ours = slim_conformance(protocol, descriptor);
   if (ours.kind != dontKnow) { atomic_store_explicit(&asked, true, memory_order_relaxed); return ours; }
-  if (cache && !(inCache(protocol) && (inCache(type) || inCache(descriptor)))) return ours;   // dyld wouldn't have been asked
+  if (cache && !isIOSs(protocol, type, descriptor)) return ours;   // dyld wouldn't have been asked
   return _dyld_find_protocol_conformance(protocol, type, descriptor);
 }
 
@@ -146,17 +154,17 @@ extern const uintptr_t nativeRoot[] __asm("_OBJC_CLASS_$__TtCs12_SwiftObject"); 
 bool slim_surely_not(const void *type, const void *protocol) {
   if (!type || !protocol || !ready()) return false;
   const uintptr_t *words = type;
-  if (words[0] == 0x301 || words[0] == 0x302) return true;   // a tuple, a function: no conformance is for one
-  if (words[0] < 0x800) return false;
+  if (words[KIND] == aTuple || words[KIND] == aFunction) return true;   // no conformance is for one
+  if (words[KIND] < firstAddress) return false;
   // A class: neither it nor what it inherits from. One whose superclass isn't filled in yet is left to the runtime.
   uint64_t there;
-  for (;; words = (const uintptr_t *)words[1]) {
+  for (;; words = (const uintptr_t *)words[SUPERCLASS]) {
     if (words == nativeRoot) return true;
-    if (!(words[4] & 2)) { slot(protocol, &anObjCClass, &there); return !there; }   // Objective-C's, and so is the rest of the way up
-    const uint32_t *descriptor = (const uint32_t *)words[8];   // none in a class made while the app runs, as KVO does: the runtime's
-    if (!descriptor || (*descriptor & 0x5f) != 0x50) return false;
+    if (!(words[DATA] & 2)) { slot(protocol, &anObjCClass, &there); return !there; }   // Objective-C's, as is all above it
+    const uint32_t *descriptor = (const uint32_t *)words[DESCRIPTOR];   // none in a class made while the app runs, as by KVO
+    if (!descriptor || (*descriptor & (IS_UNIQUE | DESCRIPTOR_KIND)) != (IS_UNIQUE | aClass)) return false;
     slot(protocol, descriptor, &there);
-    if (there || !words[1]) return false;
+    if (there || !words[SUPERCLASS]) return false;
   }
 }
 static const void *conforms(const void *type, const void *protocol) {
@@ -176,8 +184,9 @@ static bool asExpected(void) {
     Answer nothing = _dyld_find_protocol_conformance(Hashable, 0, 0);
     if (nothing.kind != dontKnow || nothing.value) return false;
   }
-  return emptyTuple[1] == 0x301 && Int[0] < 0x800 && emptyArray[0] >= 0x800 && emptyArray[1] == (uintptr_t)itsSuperclass
-      && emptyArray[4] & 2 && emptyArray[8] == (uintptr_t)emptyArrayDescriptor;
+  if (emptyTuple[1] != aTuple || Int[KIND] >= firstAddress || emptyArray[KIND] < firstAddress) return false;
+  return emptyArray[SUPERCLASS] == (uintptr_t)itsSuperclass && emptyArray[DATA] & 2
+      && emptyArray[DESCRIPTOR] == (uintptr_t)emptyArrayDescriptor;
 }
 
 __attribute__((constructor)) static void start(void) {
@@ -199,7 +208,7 @@ uint32_t slim_conformances(bool on) {
   return state == gaveUp ? 0 : held;
 }
 // Whether the runtime asks the table about nothing (0), iOS's types (1), or the app's too (2).
-int slim_reach(void) { return asked ? cache ? 2 : 1 : 0; }
+int slim_reach(void) { return !asked ? 0 : cache ? 2 : 1; }
 
 __attribute__((used, section("__DATA,__interpose"))) static const struct { const void *with, *instead; } swaps[] = {
   {(const void *)conforms, (const void *)swift_conformsToProtocol},

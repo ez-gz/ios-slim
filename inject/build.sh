@@ -11,9 +11,11 @@ c "$here/speed/conformances.c" "$work/conformances.o" & c "$here/speed/quiet.m" 
 c "$here/app/start.c" "$work/app.o" & c "$here/runner/start.c" "$work/runner.o" &
 for job in $(jobs -p); do wait "$job"; done
 swift=(xcrun -sdk iphonesimulator swiftc -emit-library -O -whole-module-optimization -swift-version 5 -target "$target" -sdk "$sdk")
-"${swift[@]}" -module-name SlimApp "$here"/Shared.swift "$here"/app/*.swift "$work"/{app,conformances,quiet,looks}.o -o "$out/libios-slim-app.dylib" &
+"${swift[@]}" -module-name SlimApp \
+  "$here"/Shared.swift "$here"/app/*.swift "$work"/{app,conformances,quiet,looks}.o -o "$out/libios-slim-app.dylib" &
 app=$!
-"${swift[@]}" -module-name SlimRunner -F "$platform/Developer/Library/Frameworks" -I "$platform/Developer/usr/lib" -L "$platform/Developer/usr/lib" \
+xctest=(-F "$platform/Developer/Library/Frameworks" -I "$platform/Developer/usr/lib" -L "$platform/Developer/usr/lib")
+"${swift[@]}" -module-name SlimRunner "${xctest[@]}" \
   "$here"/Shared.swift "$here"/runner/*.swift "$work/runner.o" -o "$out/libios-slim-runner.dylib"
 wait "$app"
 codesign -f -s - "$out"/libios-slim-*.dylib 2>/dev/null

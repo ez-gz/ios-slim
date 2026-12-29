@@ -1,6 +1,5 @@
 // Stops work iOS does in the app under test for nobody: usage statistics about typing, Siri and Core ML that a simulator
-// never sends anywhere (up to 9.9% of an app's CPU in a run of its UI tests). Built into the library ios-slim loads into the
-// app under test; the app itself knows nothing of it. Off together with conformances.c.
+// never sends anywhere (up to 9.9% of an app's CPU in a run of its UI tests). Off together with conformances.c.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import <stdatomic.h>
@@ -22,7 +21,9 @@ void slim_quicken_looks(void);   // looks.m
 int slim_looks(void);
 
 // Says that a part doesn't fit this iOS or Xcode and stays out. The library has a better one (Swift); this is for check.sh.
-__attribute__((weak)) void slim_unfit(const char *what) { fprintf(stderr, "speed: %s: missing here or changed; going on without that part\n", what); }
+__attribute__((weak)) void slim_unfit(const char *what) {
+  fprintf(stderr, "speed: %s: missing here or changed; going on without that part\n", what);
+}
 
 // The method, if it still takes and returns what it did when this was written: called any other way it would crash.
 Method slim_method(Class class, const char *name, const char *types) {

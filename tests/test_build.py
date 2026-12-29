@@ -1,4 +1,4 @@
-import json, subprocess, sys
+import json, os, shutil, subprocess, sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -18,7 +18,8 @@ class TestBuild(Command):
         self.assertFalse((self.home / "calls").exists())
 
     def test_prepare_makes_the_project_of_a_new_checkout(self):
-        (self.project / ".ios-slim.json").write_text(json.dumps(dict(scheme="Sample", prepare="/bin/mkdir Sample.xcodeproj", without=["speed"])))
+        settings = dict(scheme="Sample", prepare="/bin/mkdir Sample.xcodeproj", without=["speed"])
+        (self.project / ".ios-slim.json").write_text(json.dumps(settings))
         self.finish(self.launch("pass", "UI"))
         made = self.project / "Sample.xcodeproj"
         self.assertTrue(made.is_dir())
@@ -31,6 +32,31 @@ class TestBuild(Command):
             self.settings(prepare=command)
             self.finish(self.launch("pass", "UI"))
         self.assertEqual((self.home / "builds").read_text().split(), ["built"] * 2)
+
+    def test_a_checkout_that_was_moved_does_not_test_the_one_in_its_old_place(self):
+        (self.project / "A.swift").write_text("let price = 1")
+        self.finish(self.launch("pass", "UI"))
+        moved = self.base / "moved"
+        self.project.rename(moved)
+        shutil.copytree(moved, self.project)
+        os.chdir(moved)
+        self.work = moved / ".ios-slim"
+        self.finish(self.launch("pass", "UI"))
+        self.assertEqual((self.home / "builds").read_text().split(), ["built"] * 2)
+
+    def test_prepare_runs_again_when_a_definition_changed_and_only_then(self):
+        for name, text in (("app.yaml", "include: [../project/parts/base.yml]"),
+                           ("parts/base.yml", "include:\n  - path: ../more.json"), ("more.json", "{}"), ("other.yml", "")):
+            (self.project / name).parent.mkdir(exist_ok=True)
+            (self.project / name).write_text(text)
+        (self.project / "Sample.xcodeproj").mkdir()
+        self.settings(prepare='echo ran >> "$HOME/prepared"; : xcodegen --spec app.yaml')
+        for changed, runs in ((None, 1), ("other.yml", 1), ("app.yaml", 2), ("parts/base.yml", 3), ("more.json", 4)):
+            if changed:
+                with (self.project / changed).open("a") as f:
+                    f.write(" ")
+            self.ends(self.launch("pass", "--build"), 0, r"built \(.*\)")
+            self.assertEqual(len((self.home / "prepared").read_text().split()), runs, changed)
 
     def test_a_failed_build_is_not_used_by_the_next_run(self):
         settings = self.project / ".ios-slim.json"
@@ -49,9 +75,11 @@ class TestBuild(Command):
         self.ends(self.launch("pass"), 2, r"not run \(no .*\)")
 
     def test_a_scheme_without_tests(self):
-        words = r'not run \(the scheme "Sample" has no tests to run; add a test target to its Test action, or name another scheme in \.ios-slim\.json: \{"scheme": "NAME"\}'
+        words = (r'not run \(the scheme "Sample" has no tests to run; add a test target to its Test action, '
+                 r'or name another scheme in \.ios-slim\.json: \{"scheme": "NAME"\}')
         self.ends(self.launch("no-tests"), 2, words + r"\)")   # xcodebuild doesn't say which there are
-        self.tool("xcodebuild", """[ "$1" = -list ] || exec echo Fake; echo 'note: {"project": {"schemes": ["App", "Sample", "Kit"]}}' | /usr/bin/cut -c 7-""")
+        self.tool("xcodebuild", """[ "$1" = -list ] || exec echo Fake;
+            echo 'note: {"project": {"schemes": ["App", "Sample", "Kit"]}}' | /usr/bin/cut -c 7-""")
         self.ends(self.launch("no-tests"), 2, words + r"\. The others are App, Kit\)")
 
     def test_no_runtime_is_said_before_the_build(self):
@@ -97,7 +125,8 @@ class TestBuild(Command):
     def test_a_build_and_what_comes_before_it_say_that_they_go_on(self):
         self.settings(prepare="/bin/sleep .5")
         out = self.ends(self.launch("slow-build", "--build", QUIET=".2"), 0, r"built \(.*\)")
-        self.assertRegex(out, r"\Aprepare: 0 s so far\n(prepare: .*\n)*building: \.ios-slim/build\.log has the output\nbuilding: 0 s so far\n")
+        self.assertRegex(out, r"\Aprepare: 0 s so far\n(prepare: .*\n)*"
+                              r"building: \.ios-slim/build\.log has the output\nbuilding: 0 s so far\n")
 
 
 class Parts(Sandbox):
@@ -121,8 +150,8 @@ class Parts(Sandbox):
     def test_the_whole_repository_is_looked_at(self):
         self.tool("git", f'exec "{GIT}" "$@"')
         subprocess.run(["git", "init", "-q"], check=True)
-        for name in ("apps/ios/App.swift", "apps/ios/.ios-slim/built.json", "apps/mac/.ios-slim.json", "apps/mac/.ios-slim/a", "packages/größe/K.swift",
-                     "packages/Read.md", "docs/a.txt", "apps/ios/docs/a.txt"):
+        for name in ("apps/ios/App.swift", "apps/ios/.ios-slim/built.json", "apps/mac/.ios-slim.json", "apps/mac/.ios-slim/a",
+                     "packages/größe/K.swift", "packages/Read.md", "docs/a.txt", "apps/ios/docs/a.txt"):
             path = self.project / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
@@ -131,8 +160,17 @@ class Parts(Sandbox):
         self.assertEqual(found("*.md"), ["../../docs/a.txt", "../../packages/größe/K.swift", "App.swift", "docs/a.txt"])
         self.assertEqual(found("*.md", "docs/*", "../../docs/*"), ["../../packages/größe/K.swift", "App.swift"])
 
+    def test_another_file_with_the_old_ones_size_and_time_is_a_change(self):
+        source = self.project / "A.swift"
+        source.write_text("let price = 1")
+        before, was = build.fingerprint(self.project, ["A.swift"]), source.stat()
+        source.write_text("let price = 2")
+        os.utime(source, ns=(was.st_atime_ns, was.st_mtime_ns))
+        self.assertNotEqual(before, build.fingerprint(self.project, ["A.swift"]))
+
     def test_what_makes_a_project(self):
-        made = ["project.yml", "Podfile.lock", "Workspace.swift", "Tuist.swift", "Tuist/Package.swift"]
+        made = ["project.yml", "project.yaml", "Podfile.lock", "Kit.podspec",
+                "Plugin.swift", "Package.swift", "Workspace.swift", "Tuist.swift", "Tuist/Package.swift"]
         for folder in ("", "ios/", "../../apps/ios/"):
             self.assertTrue(all(build.PROJECT_INPUTS.fullmatch(folder + name) for name in made))
         self.assertFalse(any(map(build.PROJECT_INPUTS.fullmatch, ("App/MyProject.swift", "MyTuist/a", "Podfile.md"))))

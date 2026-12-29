@@ -2,7 +2,7 @@
 import json, os, plistlib, time
 from pathlib import Path
 
-from ios_slim import build as builder, child, cli, config, lane, report, runner, xctestrun
+from ios_slim import backend, build as builder, child, cli, config, lane, queue, report, runner, xctestrun
 
 home = Path(os.environ["IOS_SLIM_HOME"])
 mode = os.environ["SCENARIO"]
@@ -26,18 +26,31 @@ def build(args, log):
     data = {"UI": dict(target, IsUITestBundle=True), "Unit": target}
     if mode == "no-ui":
         del data["UI"]
-    swift = {"swiftui": "UI", "quiet": "UI", "mixed": "Unit", "unshared": "Unit", "unshared-fail": "Unit", "unshared-error": "Unit",
-             "absent": "Unit", "swift": "Unit", "old-swift": "Unit", "late-result": "Unit"}.get(mode)
-    for swift in ["UI", "Unit"] if mode == "both" else [swift] if swift else []:
+    swift_targets = []
+    if mode in ("swiftui", "quiet", "both"):
+        swift_targets.append("UI")
+    if mode in ("both", "mixed", "unshared", "unshared-fail", "unshared-error", "unshared-cut",
+                "absent", "namesakes", "swift", "old-swift", "late-result", "german-mixed"):
+        swift_targets.append("Unit")
+    for swift in swift_targets:
         bundle = products / (swift + ".xctest")
         bundle.mkdir(exist_ok=True)
         (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": swift}))
-        (bundle / swift).write_bytes(b"@rpath/Testing.framework/Testing\0" if mode == "old-swift" else b"\xcf\xfa__DATA_CONST\0__swift5_tests\0")
+        header = b"@rpath/Testing.framework/Testing\0" if mode == "old-swift" else b"\xcf\xfa__DATA_CONST\0__swift5_tests\0"
+        (bundle / swift).write_bytes(header)
         data[swift] = dict(data[swift], TestBundlePath=f"__TESTROOT__/{swift}.xctest")
     if mode == "renamed":
         data["UI"] = dict(data["UI"], TestBundlePath="__TESTROOT__/Renamed.xctest")
-    if mode == "configurations":
-        data = {"TestConfigurations": [{"Name": name, "TestTargets": [dict(t, BlueprintName=n) for n, t in data.items()]} for name in ("English", "German")]}
+    if mode == "configurations" or mode.startswith("german"):
+        configurations = []
+        for name in ("English", "German"):
+            targets = [dict(t, BlueprintName=n) for n, t in data.items()]
+            configurations.append({"Name": name, "TestTargets": targets})
+        data = {"TestConfigurations": configurations}
+        german = data["TestConfigurations"][1]
+        if mode == "german-skips":
+            german["TestTargets"][0]["SkipTestIdentifiers"] = ["Alpha/testTwo()"]
+        german["IsEnabled"] = mode != "german-off"
     if mode == "slow-build":
         sleep(.5)
     for plan in (["Fast", "Full"] if mode == "plans" else ["Fast"]):
@@ -48,6 +61,8 @@ def build(args, log):
 
 
 def take(folder, name, worker, say):
+    if mode == "long-name":   # no file can have it, so the runner runs it all the same
+        return True
     path = folder / "taken" / name.replace("/", ".")
     if not path.exists():
         for request in folder.glob("yield-*"):
@@ -83,6 +98,7 @@ def run(args, log):
     worker = env.get("IOS_SLIM_WORKER")
     only = [a.split(":", 1)[1] for a in args if a.startswith("-only-testing:")]
     skip = [a.split(":", 1)[1] for a in args if a.startswith("-skip-testing:")]
+    rounds = int(value(args, "-test-iterations")) if "-test-iterations" in args else 1
     with (home / "calls").open("a") as f:
         print(json.dumps(dict(only=only, skip=skip, data=data, device=value(args, "-destination"), args=args)), file=f)
     if mode == "silent":   # the library didn't load
@@ -100,7 +116,8 @@ def run(args, log):
     if mode.startswith("unshared"):
         folder = None
         if worker == "1":
-            say("\u2714 Test unit() passed after 0.1 seconds.\n\u2714 Test run with 1 test passed after 0.1 seconds.")
+            say("Test Suite 'Selected tests' passed.")   # XCTest's, of a target that has only the other kind
+            say("\u2714 Test unit() passed after 0.1 seconds.\n" * rounds + "\u2714 Test run with 1 test passed after 0.1 seconds.")
             yield
         if mode == "unshared":
             say("ios-slim: can't share classes\nios-slim: loaded into the test runner")
@@ -116,6 +133,14 @@ def run(args, log):
             (home / "second-began").touch()
             yield
             raise AssertionError("the second lane went on with everything")
+    if mode == "namesakes":   # and only one of them is there
+        say("Test Suite 'Selected tests' passed.\n◇ Test holds() started.\n✔ Test holds() passed after 0.1 seconds.\n"
+            "✔ Test run with 1 test passed after 0.1 seconds.\n** TEST EXECUTE SUCCEEDED **")
+        return 0
+    if mode in ("empty", "empty-named"):   # the unit tests' target has none
+        named = "Test Suite 'Unit.xctest' {}.\n" if mode == "empty-named" else ""
+        say(named.format("started at 1") + named.format("passed at 1") + "Test Suite 'All tests' passed.\n"
+            "\t Executed 0 tests, with 0 failures\nTest Suite 'UI.xctest' started at 2")
     if mode in ("swift", "old-swift", "late-result"):
         say("Test Suite 'Selected tests' passed.\n◇ Suite Shelf started.\n◇ Test holds() started.")
         if mode == "old-swift":
@@ -137,12 +162,20 @@ def run(args, log):
         bundle.mkdir(parents=True)
         (bundle / "tests.json").write_text(json.dumps(dict(testNodes=[dict(nodeType="Unit test bundle", name="Unit", children=cases)])))
         return 0
+    if mode == "german-mixed":   # the Swift test runs in English only
+        for tests in (1, 0):
+            say("Test Case '-[Unit.Sums testOne]' passed (0.1 seconds).\nTest Suite 'All tests' passed.\n"
+                + "\u2714 Test holds() passed after 0.1 seconds.\n" * tests
+                + f"\u2714 Test run with {tests} tests passed after 0.1 seconds.")
+        return 0
     if mode == "unordered":
         say("ios-slim: can't change the order of tests")
     if mode == "both":
-        say("\u2714 Test buy() passed after 0.1 seconds.\n\u2714 Test run with 1 test passed after 0.1 seconds.")
+        say("Test Suite 'All tests' passed.\n\u2714 Test buy() passed after 0.1 seconds.\n"
+            "\u2714 Test run with 1 test passed after 0.1 seconds.")
     if mode == "mixed" and "Unit" in only:
-        say("\u2714 Test unit() passed after 0.1 seconds.\n\u2714 Test run with 1 test passed after 0.1 seconds.")
+        say("Test Suite 'All tests' passed.\n\u2714 Test unit() passed after 0.1 seconds.\n"
+            "\u2714 Test run with 1 test passed after 0.1 seconds.")
     classes = {"UI/Alpha": ["testOne", "testTwo"]}
     if mode == "late":   # the unit tests take a while, and only then is it said which classes there are
         classes.update({f"UI/More{i}": ["testOne"] for i in range(5)})
@@ -156,7 +189,9 @@ def run(args, log):
         classes["UI/Alpha"].append("testThree")
     if mode == "many":
         classes["UI/Alpha"] = [f"test{i}" for i in range(10, 22)]
-    if mode in ("share", "missing", "stock"):
+    if mode == "long-name":
+        classes = {"UI/" + "A" * 260: ["testOne"]}
+    if mode in ("share", "missing", "left", "stock"):
         classes.update({"UI/Beta": ["testOne"], "UI/Gamma": ["testOne"]})
     selected = {}
     for name, methods in classes.items():
@@ -168,16 +203,31 @@ def run(args, log):
             selected[name] = tests
             if folder:
                 say(f"ios-slim: class {name} {len(tests)}")
-    rounds = int(value(args, "-test-iterations")) if "-test-iterations" in args else 1
+    if mode.startswith("german") and mode != "german-off":
+        rounds *= 2
     for i in range(1, rounds + 1):
+        if mode == "rounds" and i == 2:
+            (home / "inside").touch()
+            while True:
+                os.utime(log.name)
+                yield
         for name, methods in selected.items():
+            if mode == "left" and name == "UI/Beta":
+                continue   # nobody takes it
             if folder and not take(folder, name, worker, say):
                 continue
             if mode == "missing" and name == "UI/Beta":
                 continue  # claimed, but the lane never ran it
             for method in methods:
-                if mode == "partial" and method == "testThree" or mode == "fewer" and method == "testTwo" and i == 3:
+                if mode == "partial" and method == "testThree":
                     continue
+                if method == "testTwo":
+                    if (mode.startswith("fewer") and i == 3) or (mode == "skips-once" and i > 1):
+                        continue
+                    if mode in ("german-less", "german-skips") and i > rounds / 2:
+                        continue
+                    if mode == "german-disabled" and i > rounds / 2 + 1:
+                        continue
                 case = "Test Case '-[%s %s]'" % (name.replace("/", "."), method)
                 say(case, "started.")
                 if mode == "lost" and method == "testOne":
@@ -208,17 +258,19 @@ def run(args, log):
                         say("Wait for app to idle")
                         os.utime(log.name, (time.time() - 25,) * 2)
                         yield
-                    if mode == "twice" or mode in ("stall", "asserted", "configurations") and not skip:
+                    if mode == "twice" or mode in ("stall", "stall-fail", "asserted", "configurations") and not skip:
                         if mode == "asserted":
                             say("/Sample.swift:9: error: -[UI.Alpha testTwo] : wrong total")
                         say("Wait for app to idle")
                         os.utime(log.name, (1, 1))
                         yield
                         raise AssertionError("runner did not stop the stall")
-                failed = method == "testTwo" and (mode == "fail" or mode == "repeat" and i == 2) or mode == "many" or mode == "endless"
+                second_fails = mode in ("fail", "stall-fail") or mode == "repeat" and i == 2
+                failed = method == "testTwo" and second_fails or mode in ("many", "endless")
                 if failed:
                     say(f"/Sample.swift:9: error: -[UI.Alpha {method}] : wrong total")
-                skipped = mode == "skips" or mode == "skips-one" and method == "testTwo"
+                skip_second = mode in ("skips-one", "skips-once") or (mode == "german-disabled" and i > rounds / 2)
+                skipped = mode == "skips" or (method == "testTwo" and skip_second)
                 say(case, "failed" if failed else "skipped" if skipped else "passed", f"({i}.0 seconds).")
         say("Test Suite 'All tests' passed.")
         if i < rounds:
@@ -229,6 +281,19 @@ def run(args, log):
         while True:
             os.utime(log.name)
             yield
+    if mode.startswith("asks"):   # and doesn't wait for the answer
+        asked = Path(config.scratch("first")) / "host.request"
+        asked.write_text("one\nload")
+        while asked.exists():
+            sleep(.01)
+        if mode == "asks-twice":
+            asked.write_text("two\nlast")
+    if mode == "late-banner":   # what it says while it is being stopped
+        os.utime(log.name, (1, 1))
+        try:
+            yield
+        finally:
+            say("** TEST EXECUTE FAILED **")
     if mode == "banner":
         say("** TEST EXECUTE FAILED **")
         os.utime(log.name, (1, 1))
@@ -310,6 +375,8 @@ if __name__ == "__main__":
     runner.HERE = builder.INJECT = os.environ["PATH"]
     builder.libraries, lane.boot = libraries, boot
     config.QUIET = float(os.environ.get("QUIET", 60))
+    queue.ROOM_FOR = float("inf")   # don't run the Mac probes
+    backend.LATE = float(os.environ.get("LATE", 10))
     builder.CHECK = float(os.environ.get("CHECK", 60))
     if mode == "bug":
         report.Results.report = broken_report

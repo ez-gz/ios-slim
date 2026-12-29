@@ -1,3 +1,4 @@
+// From ios-slim. SPDX-License-Identifier: MIT-0
 import XCTest
 
 /// Copy this file into your UI test target if tests need something done on the Mac: rows put in a database, a push sent.

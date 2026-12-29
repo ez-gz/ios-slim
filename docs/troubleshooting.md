@@ -65,7 +65,7 @@ Every wait ends by itself. Starting again gains nothing.
 - **`isn't what it was in the iOS versions ios-slim knows`:** iOS keeps its list of services in another way now, and ios-slim won't touch it. Report
   it. Until then use `xcodebuild test`: `--without slim` reads that list too.
 - **`can't read which iOS services are on`:** the run goes on, maybe slower. Report it.
-- **`restarting the simulator to change`:** normal. A project needs a service that was off, or `--without slim` came or went.
+- **`restarting the simulator to change`:** normal, if it isn't in every run. A project needs a service that was off, or `--without slim` came or went.
 
 ## A test fails
 
@@ -122,7 +122,9 @@ A `PROBLEM` fails the run even if every test that ran passed.
 
 - **`not everything ran, only`:** a class has more tests than ran. See in `lane-N.log` where that class stops.
 - **`no such test, or it never ran`:** a misspelled name, or a file that isn't in the Xcode project. Swift Testing's names end in `()`:
-  `'Target/Suite/test()'`, in quotes for the shell.
+  `'Target/Suite/test()'`, in quotes for the shell. If it names a whole target, `lane-N.log` has nothing of it: see there how far `xcodebuild` came.
+- **`couldn't read Xcode's result bundle`:** you named a Swift suite or test, or the test plan has several configurations, and only that bundle says
+  what ran. Run it again, or the whole target.
 - **`tests were skipped, so nothing was tested`:** often the backend that the tests look for is down.
 - **`no test ran`, or `though no test failed`:** `xcodebuild` itself failed, for example to install or start something. Its reason is in `lane-N.log`.
 - **`the test runner crashed three times`:** it would crash in every test. The last one is named, and the reports are in
@@ -130,7 +132,8 @@ A `PROBLEM` fails the run even if every test that ran passed.
 - **``(`timeout` in .ios-slim.json)``:** the whole run took longer than `"timeout"`, 2100 s unless you set it. It counts from the first simulator.
 - **`took longer than a test may`:** one test took longer than `"allowance"`, 180 s unless you set it.
 - **`request` … `failed`:** your `"request"` command failed. That fails the run even if the test ignored it.
-- **`ran fewer than the`:** a crash or the time limit cut `--repeat` short.
+- **`was still going`, about a `request`:** the test went on without its answer. Give `slimHost` a longer `timeout`.
+- **`ran fewer than the`:** a crash or the time limit cut `--repeat` short, or a configuration of the test plan didn't run the test.
 - **`nothing ran backwards`:** `--backwards` works for UI tests with XCTest only, and not when the library is left out.
 
 ## Stalls
@@ -189,7 +192,7 @@ The tests still count, most of them are only slower. Please report the line.
 - **`the libraries that make tests faster don't build with this Xcode`:** the run goes on without them, on one simulator.
 - **`could not check it, so it stays off`:** the speed library. The next run tries again.
 - **`and stays off, until you delete`:** the speed library failed its check with this iOS. Leave it off.
-- **`couldn't check the full Swift Testing names`:** the result counts, but a misspelled suite may go unnoticed if another has a test of that name.
+- **`couldn't check the full Swift Testing names`:** the result counts. The report has the tests' short names.
 
 To check the waiting, run `IOS_SLIM_CHANGES=audit ios-slim test` and look for `changes audit: MISSED` in `lane-N.log`. A few are normal (2 of 272
 here, both system alerts). With many, use `--without waits` and report it.
@@ -198,12 +201,12 @@ here, both system alerts). With many, use `--without waits` and report it.
 
 | | Tried | Not tried |
 |---|---|---|
-| Mac | M1 Max with 32 GB. GitHub's `macos-26` runner with 3 cores: what ran passed, not timed | Any other |
+| Mac | M1 Max with 32 GB. GitHub's `macos-26` runner with 3 cores: 2.8 times as fast there | Any other |
 | Xcode | 27.3, 26.6 | Others |
 | Simulator | iPhone with iOS 27.2 or 26.5 | Other versions, iPad |
 | CI | GitHub Actions | Xcode Cloud and others |
 
-[What ran on GitHub's Mac](evidence.md#another-mac-it-works-there-no-times-yet). Intel Macs don't work. With anything else, run `ios-slim doctor`,
+[What ran on GitHub's Mac](evidence.md#another-mac-githubs). Intel Macs don't work. With anything else, run `ios-slim doctor`,
 then one class with and without `--without all`, and report what differs.
 
 ## CI

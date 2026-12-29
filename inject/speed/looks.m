@@ -11,7 +11,7 @@
 extern void slim_unfit(const char *what);
 extern Method slim_method(Class class, const char *name, const char *types);   // quiet.m
 
-static uintptr_t logging, loggingEnd;   // XCTest's logging function, and the one that follows it
+static uintptr_t logging, loggingEnd;   // where XCTest's logging function begins, and the one that follows it
 static void *(*format)(id, SEL, NSString *, va_list);   // void *: what an init returns is its caller's to release
 
 static NSArray *(*elements)(id, SEL);

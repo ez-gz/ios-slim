@@ -121,7 +121,8 @@ class State(Sandbox):
 
     def test_command_errors_and_watch_without_a_terminal(self):
         for args, message in [(("test", "--json"), "--json shows the queue"), (("--json", "test"), "result.json"),
-                              (("doctr",), "ios-slim doctor"), (("status",), "`ios-slim` alone shows the queue, `ios-slim --help` the commands"),
+                              (("doctr",), "ios-slim doctor"),
+                              (("status",), "`ios-slim` alone shows the queue, `ios-slim --help` the commands"),
                               (("turn", "build", "xcodebuild"), "turn build -- xcodebuild")]:
             p = self.start(*CLI, *args, PYTHONPATH=str(ROOT))
             text, _ = p.communicate(timeout=60)
@@ -154,11 +155,14 @@ class Device(Sandbox):
         self.assertEqual(config.mac()["name"], "ios-slim-dev")
 
     def test_newest_iphone_on_the_newest_ios_that_has_it(self):
-        ios = lambda version, *names, ok=True: dict(isAvailable=ok, version=version, identifier="com.apple.CoreSimulator.SimRuntime.iOS-" + version.replace(".", "-"),
-                                                    supportedDeviceTypes=[dict(name=n) for n in names])
+        def ios(version, *names, ok=True):
+            identifier = "com.apple.CoreSimulator.SimRuntime.iOS-" + version.replace(".", "-")
+            return dict(isAvailable=ok, version=version, identifier=identifier, supportedDeviceTypes=[dict(name=n) for n in names])
         listed = dict(runtimes=[ios("26.10", "iPhone 9", "iPhone 16", "iPhone 17"), ios("26.2", "iPhone 17"), ios("18.0", "iPhone 8"),
                                 ios("27.0", "iPhone 17 Pro", "iPhone 18e", "iPhone 16"), ios("28.0", "iPhone 20", ok=False)])
-        said = lambda device: (lambda name, r: (name, r and r["version"]))(*queue.kind_of_simulator(listed, device))
+        def said(device):
+            name, runtime = queue.kind_of_simulator(listed, device)
+            return name, runtime["version"] if runtime else None
         self.assertEqual(said(None), ("iPhone 17", "26.10"))
         self.assertEqual(said("iPhone 16"), ("iPhone 16", "27.0"))
         self.assertEqual(said("iPhone 8"), ("iPhone 8", "18.0"))
@@ -236,7 +240,7 @@ class Queue(Sandbox):
             def tick(_):
                 clock.return_value += 1
                 if clock.return_value == start + 4:
-                    queue.done(first, 0)
+                    queue.done(first)
 
             with patch("time.sleep", tick):
                 queue.wait(second, stop=lambda: clock.return_value > start + 64,
@@ -245,7 +249,7 @@ class Queue(Sandbox):
             self.assertIn("2nd in line, 1 of 1 busy. It starts by itself", notes[0][1])
             self.assertIn("1st in line, 4 s so far", notes[1][1])
             notes.clear()
-            queue.done(holder, 0, say=notes.append)
+            queue.done(holder, say=notes.append)
             self.assertIn("100% of the simulator time", notes[0])
 
     def wait_beside(self, code, said, error="", busy=False, seconds=200):
@@ -337,12 +341,33 @@ class Queue(Sandbox):
             with queue.locked() as (state, _):
                 self.assertFalse(state["jobs"])
 
+    def test_a_clock_that_was_set_back_stops_nothing(self):
+        self.devices("first")
+        with patch("time.time", return_value=time.time()) as clock:
+            owner = self.join()
+            queue.ready(owner, "1")
+            with patch.object(queue, "started_at", return_value=None), queue.locked():
+                pass   # it is dead, since now
+            clock.return_value -= 3600
+            waiter = self.join()
+            with queue.locked() as (state, _):
+                state["room"] = dict(ok=False, at=clock.return_value + 3600)
+            for _ in range(2):
+                with patch.object(queue, "started_at", side_effect=lambda pid: None), queue.locked() as (state, now):
+                    state["jobs"].pop(waiter, None)
+                    held = core.lanes_of(state, owner)
+                clock.return_value += queue.ROOM_FOR + 1
+            self.assertFalse(held)
+            self.devices("first", "second")
+            with queue.locked() as (state, now):
+                self.assertTrue(queue.must_look(state, now))
+
     def test_low_memory_keeps_the_second_lane_idle(self):
         os.environ["IOS_SLIM_MEMORY"] = "12"
         first, second = self.join(), self.join()
         queue.ready(first, "1")
         self.assertIsNone(self.take(second))
-        queue.done(first, 0)
+        queue.done(first)
         self.assertEqual(self.take(second), ("1", "first"))
 
     def booted(self, *names):
@@ -366,9 +391,9 @@ class Queue(Sandbox):
             waiting = self.join()
             self.assertEqual(timer.call_count, 1)
             clock.return_value += 1799
-            queue.done(waiting, 0)
+            queue.done(waiting)
             self.assertEqual(queue.off_now(), 1800)   # somebody has it
-            queue.done(job, 0)
+            queue.done(job)
             clock.return_value += 1
             self.assertEqual(queue.off_now(), 1800)   # not half an hour after the first one came
             self.assertFalse(self.shut)
@@ -385,7 +410,7 @@ class Queue(Sandbox):
             job = self.join()
             with queue.locked() as (state, _):
                 state["timer"]["started"] = "another process"
-            queue.done(job, 0)
+            queue.done(job)
             self.assertEqual(timer.call_count, 2)
 
     def test_a_job_killed_while_its_simulator_boots_leaves_none_behind(self):
@@ -420,7 +445,7 @@ class Queue(Sandbox):
         self.devices("mine", "ios-slim 7")
         job = self.join()
         queue.ready(job, self.take(job)[0])
-        queue.done(job, 0)
+        queue.done(job)
         with self.booted("mine", "ios-slim 7"):
             queue.off()
         self.assertFalse(self.shut)
@@ -477,7 +502,7 @@ class Queue(Sandbox):
                 queue.give(suite, back)
                 self.assertEqual([p.name for p in self.project.glob("yield-*")], [still])
                 for job in (*others, suite):
-                    queue.done(job, 0)
+                    queue.done(job)
 
     def test_a_request_can_be_said_again(self):
         self.devices("first", "second", "third")

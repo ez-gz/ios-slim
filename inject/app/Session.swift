@@ -15,9 +15,8 @@ enum Session {
     private static var lastID: String?
     private static var replaced = false
     private static var current: Command?
-    /// `ProcessInfo` is asked from any thread.
-    private static let lock = NSLock()
-    private nonisolated(unsafe) static var arguments: [String]?
+    private static let lock = NSLock()   // for `arguments`: `ProcessInfo` is asked from any thread
+    private nonisolated(unsafe) static var arguments: [String]?   // the running test's; nil until the app has started over
 
     static func start() {
         try? FileManager.default.removeItem(atPath: Shared.folder + "/session")
@@ -50,7 +49,11 @@ enum Session {
         }
         use(command)
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            let finished: @convention(block) () -> Void = { done.resume() }
+            var isFinished = false   // two copies of kit/SlimReset.swift both answer, and resuming twice is a crash
+            let finished: @convention(block) () -> Void = {
+                let isFirst = lock.withLock { defer { isFinished = true }; return !isFinished }
+                if isFirst { done.resume() }
+            }
             NotificationCenter.default.post(name: .init("ios-slim.reset"), object: nil, userInfo: ["done": finished as AnyObject])
         }
         Shared.write(command.id, to: "launch.ack")
@@ -63,9 +66,11 @@ enum Session {
             if controller.presentedViewController != nil { controller.dismiss(animated: false) }
         }
         func busy(_ controller: UIViewController) -> Bool {
-            // An open search field counts as a presentation, one that `dismiss` leaves up. It goes with its screen.
-            controller.presentedViewController.map { !($0 is UISearchController) || busy($0) } ?? false
-                || controller.transitionCoordinator != nil || controller.children.contains(where: busy)
+            if let presented = controller.presentedViewController {
+                // An open search field counts as a presentation, one that `dismiss` leaves up. It goes with its screen.
+                if !(presented is UISearchController) || busy(presented) { return true }
+            }
+            return controller.transitionCoordinator != nil || controller.children.contains(where: busy)
         }
         let windows = visibleWindows
         for window in windows {
@@ -80,13 +85,17 @@ enum Session {
         return false
     }
 
-    /// `-key value` pairs, the way a launch turns them into defaults.
+    /// `-key value` pairs, as a launch reads them: no value begins with a dash, and only what looks like a property list has to be one.
     private static func domain(_ arguments: [String]) -> [String: Any] {
+        func parsed(_ text: String) -> Any? {
+            guard let first = text.first(where: { !$0.isWhitespace }) else { return "" }
+            guard "{(<\"".contains(first) else { return text }
+            return try? PropertyListSerialization.propertyList(from: Data(text.utf8), format: nil)
+        }
         var found: [String: Any] = [:], i = 0
         while i < arguments.count {
-            if arguments[i].hasPrefix("-"), i + 1 < arguments.count, !arguments[i + 1].hasPrefix("-") || Double(arguments[i + 1]) != nil {
-                let text = arguments[i + 1]
-                found[String(arguments[i].dropFirst())] = (try? PropertyListSerialization.propertyList(from: Data(text.utf8), format: nil)) ?? text
+            if arguments[i].hasPrefix("-"), i + 1 < arguments.count, !arguments[i + 1].hasPrefix("-") {
+                if let value = parsed(arguments[i + 1]) { found[String(arguments[i].dropFirst())] = value }
                 i += 2
             } else { i += 1 }
         }
@@ -96,11 +105,12 @@ enum Session {
     /// `ProcessInfo` read the launch's arguments once and keeps them, in a private subclass: replaced there. The environment
     /// it reads each time, so that is changed for real.
     private static func replaceArguments() {
-        guard !replaced, let method = Shared.method(object_getClass(ProcessInfo.processInfo) ?? ProcessInfo.self, "arguments", "@16@0:8") else { return }
+        let subclass: AnyClass = object_getClass(ProcessInfo.processInfo) ?? ProcessInfo.self
+        guard !replaced, let method = Shared.method(subclass, "arguments", "@16@0:8") else { return }
         typealias Get = @convention(c) (AnyObject, Selector) -> AnyObject
-        let first = unsafeBitCast(method_getImplementation(method), to: Get.self)
+        let original = unsafeBitCast(method_getImplementation(method), to: Get.self)
         let get: @convention(block) (AnyObject) -> AnyObject = { info in
-            let launched = first(info, NSSelectorFromString("arguments"))
+            let launched = original(info, NSSelectorFromString("arguments"))
             guard let now = lock.withLock({ arguments }) else { return launched }
             return ((launched as? [String] ?? []).prefix(1) + now) as NSArray
         }

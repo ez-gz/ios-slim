@@ -1,3 +1,4 @@
+// From ios-slim. SPDX-License-Identifier: MIT-0
 import SwiftUI
 
 /// Copy this file into your app. It lets the next UI test start the app over without launching it again, which saves most of

@@ -1,12 +1,10 @@
-"""This Mac's simulators, and its named turns, shared by everything that needs one.
-
-There is no server. Every call takes a short lock, clears away callers that died, decides who is next and saves. A job is its
-caller's process: when that goes, however it goes, its simulators are free again, once child.py has had time to stop what used
-them (GRACE). The rules are in core.py; whether the Mac has room for one more is machine.py's.
+"""Share this Mac's simulators and named turns under a file lock, without a server.
+Never lend a dead caller's simulator until child.py has had time to stop its commands (GRACE).
+core.py decides who goes next; machine.py says whether another simulator fits.
 """
 import contextlib, ctypes, fcntl, json, os, re, shutil, subprocess, sys, time
 
-from . import config, core, machine
+from . import child, config, core, machine
 
 HOME = config.HOME
 STATE = HOME + "/state.json"
@@ -30,9 +28,8 @@ def memory_free():
 
 
 def started_at(pid):
-    """When the process began, or None if there is no such process: a pid by itself may be somebody else's by now. Asked of
-    the kernel: every waiting job asks about every other one, and a `ps` for each was 40 processes a second."""
-    info = (ctypes.c_uint32 * 34)()   # struct proc_bsdinfo: [1] is the state (5: a zombie), then the start: seconds at 120, microseconds at 128
+    """Detect reused pids. Ask the kernel directly: `ps` for every waiting pair cost 40 processes a second."""
+    info = (ctypes.c_uint32 * 34)()   # proc_bsdinfo: state at [1] (5: zombie), start in seconds at byte 120, microseconds at 128
     if libc.proc_pidinfo(int(pid), 3, ctypes.c_uint64(0), info, 136) < 136:
         try:
             os.kill(int(pid), 0)
@@ -72,6 +69,9 @@ def locked(uninstall=False):
             os.replace(STATE, STATE + ".broken")
             state = core.new_state()
         now = time.time()
+        # After the clock was set back a dead job, or the last reading of the Mac, would stay until it had caught up.
+        for one in (state, state.get("room") or {}, *state["jobs"].values(), *state["lanes"].values(), *state["usage"].values()):
+            one.update({key: now for key in ("at", "joined", "died", "since", "ended") if one.get(key, 0) > now})
         for job in list(state["jobs"].values()):
             begun = started_at(job["pid"])
             if begun and job["pid_started"] == "unknown":
@@ -86,8 +86,11 @@ def locked(uninstall=False):
             return
         room, c = state.get("room") or {}, config.mac()
         late = not core.busy(state) and any(now - max(j["joined"], state.get("ended", 0)) > PATIENCE for j in state["jobs"].values())
-        core.schedule(state, now, now - room.get("at", 0) < ROOM_FOR and (room["ok"] or late and room.get("healthy", False)),
-                      [str(n + 1) for n in range(c["lanes"])], cap(c)[0])
+        fresh = now - room.get("at", 0) < ROOM_FOR
+        has_room = fresh and room["ok"]
+        if fresh and not has_room:
+            has_room = late and room.get("healthy", False)
+        core.schedule(state, now, has_room, [str(n + 1) for n in range(c["lanes"])], cap(c)[0])
         tell_yields(state)
         after = json.dumps(state, indent=1)
         if after != before:
@@ -105,13 +108,14 @@ def finish(state, now, job_id):
 
 
 def hand_back(state, now, n, broken=False):
-    """With the word that this lane is wanted, if its runner hasn't read it: another lane's runner would answer it."""
+    """Retire this lane's yield request. A runner may have answered another lane's request instead."""
     lanes = state["lanes"]
     job = state["jobs"].get((lanes.get(n) or {}).get("job")) or {}
     if job.get("yield_dir"):
         asked = [m for m in core.lanes_of(state, job["id"]) if lanes[m]["yielding"]]
         read = [m for m in asked if lanes[m].get("said") and not os.path.exists(f"{job['yield_dir']}/yield-{m}")]
-        if read and n not in read and not broken and not lanes[n]["opening"]:   # its runner has read another one's: they change places
+        answered_another = read and n not in read
+        if answered_another and not broken and not lanes[n]["opening"]:
             if n in asked:
                 with contextlib.suppress(OSError):   # some runner has just read that one too
                     os.rename(f"{job['yield_dir']}/yield-{n}", f"{job['yield_dir']}/yield-{read[0]}")
@@ -123,10 +127,9 @@ def hand_back(state, now, n, broken=False):
 
 
 def tell_yields(state):
-    """A runner looks for DIR/yield-... before each class or test it takes, and removes the one it answers. Said once: written again
-    while that runner is still packing up, it would send a second one home."""
+    """A runner removes the yield file it answers. Rewriting it during shutdown would send a second runner home."""
     for n, lane in state["lanes"].items():
-        folder = lane["job"] and state["jobs"][lane["job"]].get("yield_dir")
+        folder = state["jobs"][lane["job"]].get("yield_dir") if lane["job"] else None
         if folder and os.path.isdir(folder):
             path = f"{folder}/yield-{n}"
             if lane["yielding"]:
@@ -150,7 +153,9 @@ def cannot_open(state, c):
 
 def no_more(state, c):
     """The end of a sentence that says why no other simulator opens just now. Empty if all are on or nothing is known."""
-    why = len(state["lanes"]) < c["lanes"] and (cannot_open(state, c) or (state.get("room") or {}).get("why"))
+    if len(state["lanes"]) >= c["lanes"]:
+        return ""
+    why = cannot_open(state, c) or (state.get("room") or {}).get("why")
     return f"; no more for now: {why}" if why else ""
 
 
@@ -177,11 +182,16 @@ def look_for_room():
 
 def kind_of_simulator(listed, device):
     """(the device's name, the newest iOS runtime that has it or None), from what `simctl list -j` says."""
-    device_names = lambda r: [d["name"] for d in r.get("supportedDeviceTypes", [])]
+    def device_names(runtime):
+        return [d["name"] for d in runtime.get("supportedDeviceTypes", [])]
     runtimes = sorted((r for r in listed.get("runtimes", []) if r["isAvailable"] and ".iOS-" in r["identifier"]),
                       key=lambda r: [int(x) for x in r["version"].split(".")])
     if not device:
-        plain = [int(name[7:]) for r in runtimes for name in device_names(r) if name.startswith("iPhone ") and name[7:].isdigit()]
+        plain = []
+        for runtime in runtimes:
+            for name in device_names(runtime):
+                if name.startswith("iPhone ") and name[7:].isdigit():
+                    plain.append(int(name[7:]))
         device = f"iPhone {max(plain)}" if plain else "iPhone"
     return device, next((r for r in reversed(runtimes) if device in device_names(r)), None)
 
@@ -201,23 +211,32 @@ def simulator(n):
     fit, old = [], []
     for ios, some in listed["devices"].items():
         for one in some:
-            if one["name"] == name:
-                (fit if ios == newest and one.get("deviceTypeIdentifier", kind) == kind else old).append(one)
+            if one["name"] != name:
+                continue
+            if ios == newest and one.get("deviceTypeIdentifier", kind) == kind:
+                fit.append(one)
+            else:
+                old.append(one)
     udid = fit[0]["udid"] if fit else simctl("create", name, kind, newest).stdout.strip()
     for one in old:
         discard(one, n)
     return udid
 
 
+def held_elsewhere(lanes, number, udid):
+    return any(lane["job"] and lane.get("udid") == udid for n, lane in lanes.items() if n != number)
+
+
 def discard(one, n):
-    """Deletes what lane n, which the caller has, used to be. Not if another lane has it, from a time when "devices" listed it.
-    Nor if it is on and wasn't this lane's last: another queue may use the same name. A later call does, once it is off. Nor if
-    its iOS isn't available, which after a restart of the Mac takes a minute."""
+    """Retire a replaced simulator. Another lane may still hold it via "devices", or another queue may use its name.
+    Wait for its runtime to mount after a Mac restart."""
     with locked() as (state, _):
         lanes = state["lanes"]
-        held = any(lane["job"] and lane.get("udid") == one["udid"] for m, lane in lanes.items() if m != n)
+        held = held_elsewhere(lanes, n, one["udid"])
         last = lanes.get(n, {}).get("udid") == one["udid"]
-    if not held and one.get("isAvailable", True) and (last or one.get("state") == "Shutdown"):
+    if held or not one.get("isAvailable", True):
+        return
+    if last or one.get("state") == "Shutdown":
         with contextlib.suppress(subprocess.SubprocessError):
             delete(one["udid"])
 
@@ -249,27 +268,25 @@ def wait(job_id, stop=lambda: False, say=None):
             mine = core.lanes_of(state, job_id)
             job["told"] = [n for n in job["told"] if n in mine]
             fresh = [n for n in mine if n not in job["told"]]
-            enough = len(mine) >= job["want"] or job.get("closed")
-            look = not fresh and not enough and must_look(state, now)
+            satisfied = len(mine) >= job["want"] or job.get("closed")
+            look = not fresh and not satisfied and must_look(state, now)
         if fresh:
+            number = fresh[0]
             try:
-                udid = simulator(fresh[0])   # takes a second, or ten: a caller stopped meanwhile was told nothing
+                udid = simulator(number)   # takes a second, or ten: a caller stopped meanwhile was told nothing
             except Exception:
-                give(job_id, fresh[0], True)
+                give(job_id, number, True)
                 raise
             with locked() as (state, now):
-                if fresh[0] not in core.lanes_of(state, job_id):
+                if number not in core.lanes_of(state, job_id):
                     continue
-                twice = any(lane["job"] and lane.get("udid") == udid for n, lane in state["lanes"].items() if n != fresh[0])
-                if twice:   # "devices" was changed while somebody has it under another number
-                    hand_back(state, now, fresh[0], True)
-                else:
-                    state["lanes"][fresh[0]]["udid"] = udid
-                    state["jobs"][job_id]["told"].append(fresh[0])
-            if not twice:
-                return fresh[0], udid
-            enough = False
-        if enough or stop():
+                if not held_elsewhere(state["lanes"], number, udid):
+                    state["lanes"][number]["udid"] = udid
+                    state["jobs"][job_id]["told"].append(number)
+                    return number, udid
+                hand_back(state, now, number, True)   # "devices" changed while another lane held this simulator
+            satisfied = False
+        if satisfied or stop():
             return None
         elapsed = now - job["joined"]
         if say and elapsed >= 3 and not core.lanes_of(state, job_id):
@@ -310,12 +327,13 @@ def give(job_id, n, broken=False):
 def enough(job_id):
     with locked() as (state, now):
         job = state["jobs"].get(job_id)
-        for n in core.lanes_of(state, job_id) if job else []:
+        if not job:
+            return
+        for n in core.lanes_of(state, job_id):
             if n not in job["told"]:   # came just as the caller stopped asking
                 hand_back(state, now, n)
-        if job:
-            job["want"] = max(1, len(job["told"]))
-            job["closed"] = True
+        job["want"] = max(1, len(job["told"]))
+        job["closed"] = True
 
 
 def turn(name, command, say=None):
@@ -350,7 +368,7 @@ def take_turn(name, say=None):
     return lock
 
 
-def done(job_id, code, say=None):
+def done(job_id, say=None):
     """Ends the job. A session that had most of the simulators lately while another waited is told so, in its own output."""
     with locked() as (state, now):
         job = state["jobs"].get(job_id)
@@ -380,27 +398,35 @@ def named(one, c):
 
 
 def shut(state):
-    """While the lock is held: nobody gets one that is on its way down. simctl says which there are, not our own notes: a run
-    that was killed while its simulator booted has left one that isn't in them. Those in "devices" are the user's and stay on."""
+    """Keep the lock through shutdown. Ask simctl: a run killed during boot can leave an unrecorded simulator."""
     c, lanes = config.mac(), state["lanes"]
     # By name too: one given out just now has no id here yet.
-    held = {key for n, lane in lanes.items() if lane["job"] for key in (f'{c["name"]} {n}', lane.get("udid"))}
+    held = set()
+    for n, lane in lanes.items():
+        if lane["job"]:
+            held.update((f'{c["name"]} {n}', lane.get("udid")))
     listed = json.loads(simctl("list", "devices", "booted", "-j").stdout)
-    for one in (one for some in listed["devices"].values() for one in some):
-        if named(one, c) and one["udid"] not in c["devices"] and not {one["udid"], one["name"]} & held:
+    for group in listed["devices"].values():
+        for one in group:
+            if not named(one, c) or one["udid"] in c["devices"] or {one["udid"], one["name"]} & held:
+                continue
             with contextlib.suppress(subprocess.SubprocessError):   # another command may have shut it down
                 simctl("shutdown", one["udid"])
     for n in [n for n, lane in lanes.items() if not lane["job"] and not c["devices"]]:
         del lanes[n]
 
 
-def simctl(*words, timeout=60, check=True):
-    return subprocess.run(["xcrun", "simctl", *words], capture_output=True, text=True, timeout=timeout, check=check)
+def simctl(*words, timeout=60, check=True, supervised=False):
+    """`supervised`: it ends when we do. A simulator that somebody else has by then must not be booted or shut down by us."""
+    command = ["xcrun", "simctl", *words]
+    if supervised:
+        code, output = child.run(command, timeout=timeout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        return subprocess.CompletedProcess(words, code, output, "")
+    return subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=check)
 
 
 def off_later():
-    """Starts the timer that shuts them down when nobody has used them for a while: they cost 0.5-1 GB each. The first job
-    does, not the last: one that is killed does nothing at its end. There is one timer, a `sleep` that then asks `off_now`."""
+    """Idle simulators cost 0.5-1 GB each. Start one shutdown timer up front: a killed job can't start it at the end."""
     c = config.mac()
     if not c["off"] or c["devices"]:
         return
@@ -409,8 +435,8 @@ def off_later():
         timer = state.get("timer")
         if timer and started_at(timer["pid"]) == timer["started"]:
             return
-        timer = subprocess.Popen(["/bin/sh", "-c", 'n=$1; while [ "${n:-0}" -gt 0 ]; do sleep "$n"; n=$("$2" "$3" off --later); done', "ios-slim",
-                                  str(c["off"]), sys.executable, command],
+        countdown = 'n=$1; while [ "${n:-0}" -gt 0 ]; do sleep "$n"; n=$("$2" "$3" off --later); done'
+        timer = subprocess.Popen(["/bin/sh", "-c", countdown, "ios-slim", str(c["off"]), sys.executable, command],
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         state["timer"] = {"pid": timer.pid, "started": started_at(timer.pid)}
 
@@ -455,7 +481,12 @@ def view():
         if not job:
             lines.append(f"  {n}  free")
             continue
-        what = "starting" if lane["opening"] else "gives way soon" if lane["yielding"] else ago(now - lane["since"])
+        if lane["opening"]:
+            what = "starting"
+        elif lane["yielding"]:
+            what = "gives way soon"
+        else:
+            what = ago(now - lane["since"])
         lines.append(f"  {n}  {who(job)}  {job['what'][:44]}  {what}")
     for place, job in enumerate([j for j in core.in_line(state, now) if not core.lanes_of(state, j["id"])], 1):
         lines.append(f"  next {place}  {who(job)}  {job['what'][:44]}  waiting {ago(now - job['joined'])}")

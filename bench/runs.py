@@ -94,7 +94,9 @@ def load(path):
         began += [first] if first else []
     if not lanes:
         attempts += [Attempt(t) for t in result.get("retried", [])]
-        attempts += [Attempt(n, "lost" if t["state"] == "started" else t["state"], t["seconds"]) for n, t in result.get("tests", {}).items()]
+        for name, test in result.get("tests", {}).items():
+            state = "lost" if test["state"] == "started" else test["state"]
+            attempts.append(Attempt(name, state, test["seconds"]))
     name = os.path.basename(path.rstrip("/"))
     if not began and result and re.fullmatch(r"\d{8}-\d{6}-\d+", name):
         try:

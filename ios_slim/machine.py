@@ -7,32 +7,14 @@ Never stop a run on load average alone.
                                              3 if it is in trouble, when not even one should
   machine.py --watch PID                     stop PID (SIGTERM) if the Mac gets into trouble; ends when PID does
 
-The hang log keeps every run --watch stopped, with the readings of the minutes before it. Each entry is on disk before
-anything else happens, so it is there after a crash.
-
-Why not the load average: it has read 54 with the CPU half idle. It counts threads that are briefly runnable, and a
-simulator has hundreds. It is recorded here, and decides nothing.
-
-Why the frozen-process check: four hangs of one Mac turned out to be a macOS bug, not load. A process stuck half way
-through starting (exec) blocks on itself in the kernel; other system services ask about it and stick too; 6 to 30 minutes
-later WindowServer stops answering and macOS panics, with the CPU mostly idle. Asking the kernel about every process hangs
-on the stuck one, so a sweep that does not come back is the warning. Only a restart helps; the warning buys the minutes to
-save work.
+Load has reached 54 with the CPU half idle: it counts hundreds of briefly runnable simulator threads.
+Four hangs were a macOS bug instead. A process stuck in exec blocks kernel queries about it, including our sweep.
+Services hang, then WindowServer stops and macOS panics 6 to 30 minutes later. Only a restart helps.
+Warn in time to save work, and flush the recent readings first so they survive the crash.
 """
-import argparse
-import collections
+import argparse, collections, contextlib
 import ctypes as C
-import fcntl
-import json
-import mmap
-import os
-import re
-import select
-import signal
-import struct
-import subprocess
-import sys
-import time
+import fcntl, json, mmap, os, re, select, signal, struct, subprocess, sys, time
 
 FROZEN_S = 20      # a normal launch answers in milliseconds; a slow one (first run of a new binary) in a few seconds
 LAG_MS = 2000      # WindowServer normally answers in 3-30 ms
@@ -59,10 +41,12 @@ def cpu_ticks():
     return info[0] + info[1] + info[3], info[2]
 
 
-def swapped_out():
-    out = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
-    page, count = re.search(r"page size of (\d+)", out), re.search(r"Swapouts:\s+(\d+)", out)
-    return int(count[1]) * int(page[1]) if page and count else 0
+def swapped_out(before=0):
+    with contextlib.suppress(OSError):   # macOS can't start vm_stat: memory is short, and the guard has to go on
+        out = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
+        page, count = re.search(r"page size of (\d+)", out), re.search(r"Swapouts:\s+(\d+)", out)
+        return int(count[1]) * int(page[1]) if page and count else before
+    return before
 
 
 class Canary:
@@ -146,7 +130,7 @@ class Meter:
 
     def read(self):
         """One reading; the rates cover the time since the last one."""
-        ticks, swap, now = cpu_ticks(), swapped_out(), time.monotonic()
+        ticks, swap, now = cpu_ticks(), swapped_out(self.swap), time.monotonic()
         # The tick counters are 32-bit and wrap.
         busy, idle = ((ticks[i] - self.ticks[i]) % 2**32 for i in (0, 1))
         swap_mb = (swap - self.swap) / 1e6 / max(now - self.when, 0.1)
@@ -181,13 +165,13 @@ def trouble(r):
 def frozen(r):
     if r["frozen_s"] < FROZEN_S:
         return None
-    return (f"process {r['frozen_pid']} ({r['frozen_name'] or 'new'}) has been frozen in the kernel for {r['frozen_s']} s. This is a macOS bug that "
-            "ends in a crash: it cannot be undone. Tell the user now: save your work and restart the Mac within minutes. "
-            "Don't restart it yourself")
+    return (f"process {r['frozen_pid']} ({r['frozen_name'] or 'new'}) has been frozen in the kernel for {r['frozen_s']} s. "
+            "This is a macOS bug that ends in a crash: it cannot be undone. Tell the user now: "
+            "save your work and restart the Mac within minutes. Don't restart it yourself")
 
 
 def log_hang(what, readings):
-    with open(HANGS, "a") as out:
+    with contextlib.suppress(OSError), open(HANGS, "a") as out:   # the stop is worth more than its record
         out.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "what": what, "readings": list(readings)}) + "\n")
         out.flush()
         os.fsync(out.fileno())
@@ -195,17 +179,13 @@ def log_hang(what, readings):
 
 def stopped():
     recent = collections.deque(maxlen=3)
-    try:
-        with open(HANGS) as log:
-            for text in log:
-                try:
-                    entry = json.loads(text)
-                    if entry["what"].startswith("stopped the test run:"):
-                        recent.append(f"{entry['at']}  {entry['what']}")
-                except (ValueError, KeyError, TypeError, AttributeError):
-                    continue   # a crash can leave the last line half written
-    except FileNotFoundError:
-        pass
+    with contextlib.suppress(FileNotFoundError), open(HANGS) as log:
+        for text in log:
+            # A crash can leave the last line half written.
+            with contextlib.suppress(ValueError, KeyError, TypeError, AttributeError):
+                entry = json.loads(text)
+                if entry["what"].startswith("stopped the test run:"):
+                    recent.append(f"{entry['at']}  {entry['what']}")
     return recent
 
 
@@ -216,14 +196,15 @@ def line(r):
 
 def mine_to_stop():
     """Every run has a guard, and all see the same trouble. One run is stopped, and the others go on if that was enough."""
-    with open(os.path.join(os.path.dirname(HANGS), "stopped"), "a+") as f:
+    path = os.path.join(os.path.dirname(HANGS), "stopped")
+    with contextlib.suppress(OSError), open(path, "a+") as f:   # a full disk: rather all than none
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
-        if time.time() - float(f.read() or 0) < 30:
+        if 0 <= time.time() - float(f.read() or 0) < 30:
             return False
         f.truncate(0)
         f.write(str(time.time()))
-        return True
+    return True
 
 
 def ended(pid, seconds):
@@ -284,11 +265,13 @@ def main(arguments=None):
                 strikes = 0
             if stuck or strikes >= STRIKES:
                 log_hang(f"stopped the test run: {stuck or why}", recent)
-                print(f"stopped this run to protect the Mac: {stuck or why}. "
-                      """Don't start it again until "ios-slim doctor" exits 0.""", flush=True)
+                with contextlib.suppress(OSError):
+                    print(f"stopped this run to protect the Mac: {stuck or why}. "
+                          """Don't start it again until "ios-slim doctor" exits 0.""", flush=True)
                 if stuck:
-                    subprocess.Popen(["osascript", "-e", 'display notification "Save your work and restart: macOS has '
-                                      'a frozen process and may crash within minutes." with title "Restart this Mac"'])
+                    with contextlib.suppress(OSError):
+                        subprocess.Popen(["osascript", "-e", 'display notification "Save your work and restart: macOS has '
+                                          'a frozen process and may crash within minutes." with title "Restart this Mac"'])
                 if not ended(a.watch, 0) and os.getppid() == a.watch:
                     os.kill(a.watch, signal.SIGTERM)
                 os._exit(0)
@@ -301,7 +284,9 @@ def main(arguments=None):
     why = no_room(r, a.idle, a.free)
     if why:
         print(why, flush=True)
-    os._exit(3 if frozen(r) or trouble(r) else 1 if why else 0)
+    if frozen(r) or trouble(r):
+        os._exit(3)
+    os._exit(1 if why else 0)
 
 
 if __name__ == "__main__":

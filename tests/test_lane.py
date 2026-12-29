@@ -13,6 +13,11 @@ class TestLane(Command):
         self.assertIn("passed the second time: UI/Alpha/testTwo", out)
         self.assertEqual(result["tests"]["UI/Alpha/testTwo"]["state"], "passed")
 
+    def test_a_failure_after_a_stall_is_no_pass(self):
+        _, out = self.finish(self.launch("stall-fail", "UI"), 1)
+        self.assertIn("FAILED UI/Alpha/testTwo", out)
+        self.assertNotIn("passed the second time", out)
+
     def test_second_stall_fails(self):
         result, out = self.finish(self.launch("twice", "UI"), 1)
         self.assertEqual(result["tests"]["UI/Alpha/testTwo"]["state"], "failed")
@@ -49,6 +54,10 @@ class TestLane(Command):
         _, out = self.finish(self.launch("banner", "UI"), 1)
         self.assertIn("xcodebuild says FAILED, though no test failed", out)
 
+    def test_a_failed_banner_that_comes_while_it_is_stopped_counts(self):
+        _, out = self.finish(self.launch("late-banner", "UI"), 1)
+        self.assertIn("xcodebuild says FAILED, though no test failed", out)
+
     def test_a_stall_does_not_erase_a_failed_assertion(self):
         result, _ = self.finish(self.launch("asserted", "UI"), 1)
         self.assertEqual(result["tests"]["UI/Alpha/testTwo"]["state"], "failed")
@@ -71,6 +80,10 @@ class TestLane(Command):
         result, _ = self.finish(self.launch("late-result", "Unit/Shelf"))
         self.assertEqual(list(result["tests"]), ["Unit/Shelf/holds()"])
 
+    def test_xctest_cannot_speak_for_swift_testing_in_each_configuration(self):
+        _, out = self.finish(self.launch("german-mixed", "Unit"), 1)
+        self.assertIn("PROBLEM couldn't read Xcode's result bundle", out)
+
     def test_swift_without_a_tests_section(self):
         self.finish(self.launch("old-swift", "Unit"))
 
@@ -81,7 +94,7 @@ class TestLane(Command):
     def test_the_picture_of_a_stall_is_named(self):
         self.tool("xcrun", """[ "$2" = io ] && : > "$5"; echo '{"devices":{}}'""")
         _, out = self.finish(self.launch("twice", "UI"), 1)
-        path = r"/\S+/failures/stall-UI_Alpha_testTwo\.png"
+        path = r"/\S+/failures/stall-UI\.Alpha\.testTwo\.png"
         self.assertRegex(out, rf"stalled: UI/Alpha/testTwo \(.*\); trying it once more\. Picture: {path}\n")
         self.assertRegex(out, rf"FAILED UI/Alpha/testTwo .*\n  stalled twice.*\n  on the screen then: {path}\n")
 
@@ -100,7 +113,8 @@ class Parts(Sandbox):
                 lane.boot("id", {"keep": [], "without": without}, print)
             self.assertEqual(boot.call_args[1]["slim"], slim)
 
-    def test_names_in_every_alphabet_have_files_of_their_own(self):
-        self.assertEqual([lane.file_name(f"UI/Größe/test{word}") for word in ("ログイン", "検索", "_a b")],
-                         ["UI_Größe_testログイン", "UI_Größe_test検索", "UI_Größe_test_a_b"])
-        self.assertIn(r'"[^A-Za-z0-9\\u0080-\\U0010FFFF]+"', (ROOT / "inject/runner/Suites.swift").read_text())
+    def test_each_test_has_files_of_its_own(self):
+        names = "UI/Größe/testログイン", "UI/Größe/test検索", "UI/A/test_A", "UI/A/test__A", "UI/A/test_A_", "UI/A_test/testA", "UI/A/test_testA"
+        self.assertEqual([lane.file_name(name) for name in names], [name.replace("/", ".") for name in names])
+        self.assertEqual(lane.file_name("-[UI.A test_A_]"), "UI.A.test_A_")   # as XCTest says it
+        self.assertIn(r'"[^A-Za-z0-9_\\u0080-\\U0010FFFF]+", with: "."', (ROOT / "inject/runner/Suites.swift").read_text())
