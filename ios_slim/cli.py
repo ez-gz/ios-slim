@@ -124,7 +124,7 @@ def check_xcode(c, home, check):
             if build.libraries(lambda text: print("      " + text)):
                 print("ok    the libraries build with this Xcode")
             else:
-                print("      tests can still run at Xcode's speed: ios-slim test --without all")
+                print("WARN  without them tests only run at Xcode's speed. Please report the errors above: " + config.ISSUES)
 
 
 def show_queue(argv):

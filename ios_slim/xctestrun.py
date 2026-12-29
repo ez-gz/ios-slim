@@ -1,6 +1,6 @@
 """Read the .xctestrun for runner.py and write a copy for each lane.
 Never edit Xcode's original. A stock run passes through only what lane.up supplies."""
-import contextlib, os, plistlib
+import collections, contextlib, os, plistlib
 
 from . import build, config
 
@@ -92,7 +92,7 @@ class Plan:
         self.every = every = [(products[name], t) for name, t in every]
         args.tests = [rename(products, item) for item in args.tests]
         settings["skip"] = [rename(products, item) for item in settings["skip"]]
-        known, self.configurations = dict(every), {name: sum(n == name for n, _ in every) for name, _ in every}
+        known, self.configurations = dict(every), collections.Counter(name for name, _ in every)
         self.ui, self.unit = [], []
         for item in args.tests or [name for name in known if name not in settings["skip"]]:
             name = item.split("/")[0]
@@ -116,13 +116,13 @@ class Plan:
         """Whether what was asked for can have Swift Testing's tests. One of those ends in "()", an XCTest's name can't."""
         return item.split("/")[0] in self.swift and (item.count("/") < 2 or item.endswith(")"))
 
-    def rounds(self, test):
-        """How often it has to run: in each configuration that doesn't leave it out, times --repeat. Which tests one picks by tags, nobody says."""
+    def rounds(self, test, skips):
+        """How often it has to run: in each configuration that doesn't leave it out, times --repeat (Swift Testing doesn't repeat a skip). Which tests one picks by tags, nobody says."""
         target, _, name = test.replace("()", "").partition("/")
         listed = lambda t, key: any((name + "/").startswith(i.replace("()", "") + "/") for i in t.get(key, ()))
         count = sum(n == target and not listed(t, "SkipTestIdentifiers") and (not t.get("OnlyTestIdentifiers") or listed(t, "OnlyTestIdentifiers"))
                     and not any(key.endswith("Tags") for key in t) for n, t in self.every)
-        return max(1, count) * (self.args.repeat or 1)
+        return max(1, count) * (1 if skips else self.args.repeat or 1)
 
     def bundle_count(self, items):
         return sum(self.configurations[name] for name in {item.split("/")[0] for item in items})

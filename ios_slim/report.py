@@ -65,12 +65,10 @@ class Results:
         gone = [t for t in self.retried if t not in state]
         if gone:
             self.problems.append("stalled, and never ran again: " + ", ".join(gone))
-        # A test that is skipped from the start may have one round only: Swift Testing doesn't repeat it.
-        ran = {n: rounds.get(n, (0, 0))[1] for n, s in state.items() if s in ("passed", "skipped")}
-        repeat, most = plan.args.repeat or 1, max(plan.configurations.values())
-        fewer = [f"{n} {ran[n]}" for n in sorted(ran) if ran[n] < plan.rounds(n) and (state[n], ran[n]) != ("skipped", plan.rounds(n) // repeat)]
+        fewer = [f"{name} {rounds[name][1]}" for name in totals.names("passed", "skipped") if not self.enough_rounds(plan, name)]
         if fewer:
-            self.problems.append(f"ran fewer than the {repeat * most} rounds asked for: " + ", ".join(fewer) + (" (each configuration of the test plan is one)" if most > 1 else ""))
+            most = max(plan.configurations.values())
+            self.problems.append(f"ran fewer than the {(plan.args.repeat or 1) * most} rounds asked for: " + ", ".join(fewer) + (" (each configuration of the test plan is one)" if most > 1 else ""))
         if plan.lib and not any(log.loaded for log in self.logs) and any(n.split("/")[0] in plan.ui_targets for n in state):
             self.unfit.add("all in the test runner (it didn't load the library)")
         still = self.remember(plan, state, whole=not self.problems and all("/" in t for t in never))
@@ -134,7 +132,7 @@ class Results:
             print("taps the app lost:" + "".join(f"\n  {name}: {what[:200]}" for name, what in lost[:10]))
         over, not_over = (sum(getattr(log, name) for log in self.logs) for name in ("started_over", "not_over"))
         if over or not_over:
-            ran = sum(n for name, (_, n) in rounds.items() if name.split("/")[0] in plan.ui_targets and state.get(name) != "skipped")
+            ran = sum(n for name, (_, n, _) in rounds.items() if name.split("/")[0] in plan.ui_targets and state.get(name) != "skipped")
             print(f"started over instead of launching: {over} of {ran} UI tests"
                   + (f". For {not_over} the app didn't manage to: search {folder}/lane-*.log for \"didn't start over\"" if not_over else ""))
         if self.unfit:
@@ -149,7 +147,7 @@ class Results:
             print(f"the Mac slept {slept:.0f} s during this run; whatever test was running got those")
         if self.start - self.joined > 5:
             print(f"waited {self.start - self.joined:.0f} s for a simulator")
-        failures, ran = map(sum, zip((0, 0), *rounds.values()))
+        failures, ran, _ = map(sum, zip((0, 0, 0), *rounds.values()))
         print(f"{len(totals.names('passed'))} passed, {len(bad)} failed, {len(totals.names('skipped'))} skipped in {wall:.0f} s "
               f"on {lanes_used} simulator{'s' * (lanes_used != 1)} ({sum(seconds.values()):.0f} s of tests)"
               + (f"; {failures} of all {ran} rounds failed" if plan.args.repeat else ""), flush=True)
@@ -187,6 +185,10 @@ class Results:
             json.dump({**self.times, **new}, f, indent=0, sort_keys=True)
         os.replace(self.times_file + f".{os.getpid()}", self.times_file)
 
+    def enough_rounds(self, plan, test):
+        ran, skips = (sum(log.rounds.get(test, (0, 0, 0))[i] for log in list(self.logs)) for i in (1, 2))
+        return ran >= plan.rounds(test, skips)
+
     def remember(self, plan, state, whole=False):
         """What is still failing, for --failed: a skip takes a test off the list, or a pass in every round. While the tests run, those that are running
         are on it too, because a run that is killed says nothing more. `whole`: nothing cut the run short, so what was asked
@@ -195,7 +197,7 @@ class Results:
         bad, had = {n for n, s in state.items() if s in ("failed", "started")}, read_failed(path)
         if plan.args.trial:
             return bad.union(had)
-        through = lambda t: state.get(t) == "skipped" or state.get(t) == "passed" and sum(log.rounds.get(t, (0, 0))[1] for log in list(self.logs)) >= plan.rounds(t)
+        through = lambda t: state.get(t) == "skipped" or state.get(t) == "passed" and self.enough_rounds(plan, t)
         still = {t for t in had if not through(t) and not (whole and t in named)} | {n for n in bad if "/" in n}
         if any("/" not in n for n in bad):   # Swift Testing doesn't say where a test is: its whole target runs again
             still |= {t for t in named if t.split("/")[0] in plan.swift}

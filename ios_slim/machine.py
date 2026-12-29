@@ -60,10 +60,12 @@ def cpu_ticks():
     return info[0] + info[1] + info[3], info[2]
 
 
-def swapped_out():
-    out = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
-    page, count = re.search(r"page size of (\d+)", out), re.search(r"Swapouts:\s+(\d+)", out)
-    return int(count[1]) * int(page[1]) if page and count else 0
+def swapped_out(before=0):
+    with contextlib.suppress(OSError):   # macOS can't start vm_stat: memory is short, and the guard has to go on
+        out = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
+        page, count = re.search(r"page size of (\d+)", out), re.search(r"Swapouts:\s+(\d+)", out)
+        return int(count[1]) * int(page[1]) if page and count else before
+    return before
 
 
 class Canary:
@@ -147,7 +149,7 @@ class Meter:
 
     def read(self):
         """One reading; the rates cover the time since the last one."""
-        ticks, swap, now = cpu_ticks(), swapped_out(), time.monotonic()
+        ticks, swap, now = cpu_ticks(), swapped_out(self.swap), time.monotonic()
         # The tick counters are 32-bit and wrap.
         busy, idle = ((ticks[i] - self.ticks[i]) % 2**32 for i in (0, 1))
         swap_mb = (swap - self.swap) / 1e6 / max(now - self.when, 0.1)
@@ -289,8 +291,9 @@ def main(arguments=None):
                     print(f"stopped this run to protect the Mac: {stuck or why}. "
                           """Don't start it again until "ios-slim doctor" exits 0.""", flush=True)
                 if stuck:
-                    subprocess.Popen(["osascript", "-e", 'display notification "Save your work and restart: macOS has '
-                                      'a frozen process and may crash within minutes." with title "Restart this Mac"'])
+                    with contextlib.suppress(OSError):
+                        subprocess.Popen(["osascript", "-e", 'display notification "Save your work and restart: macOS has '
+                                          'a frozen process and may crash within minutes." with title "Restart this Mac"'])
                 if not ended(a.watch, 0) and os.getppid() == a.watch:
                     os.kill(a.watch, signal.SIGTERM)
                 os._exit(0)

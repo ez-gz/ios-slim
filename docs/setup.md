@@ -23,7 +23,7 @@ If `command -v ios-slim` finds it, only run `ios-slim doctor`. Otherwise run the
 in the second. A clone inside the project has to move out of it first. Run them, and everything after them, outside your sandbox: ios-slim needs
 `~/.cache/ios-slim` and Apple's simulator service.
 
-```
+```sh
 git clone https://github.com/ez-gz/ios-slim ~/ios-slim
 ~/ios-slim/bin/ios-slim install
 ```
@@ -35,12 +35,12 @@ This links the command into `~/.local/bin`, copies a skill for agents into `~/.a
 |---|---|
 | `WRONG`, and a line below it | What that line says, then `ios-slim doctor` until it exits 0 |
 | `doesn't support Intel Macs` | [Stop](#when-to-stop) |
-| `the libraries that make tests faster don't build with this Xcode` | [Stop](#when-to-stop), and report the errors below it |
+| `the libraries that make tests faster don't build with this Xcode` (exit 0 all the same) | [Stop](#when-to-stop), and report the errors below it |
 | `not replacing PATH; move it aside` | Ask the person whose file that is |
 | `~/.local/bin is not on PATH` | Use the path it names in place of `ios-slim`. Ask before you add its line to `~/.zshenv` |
 
-Now read [the skill](../skills/ios-simulator-tests/SKILL.md), in `~/ios-slim/skills/ios-simulator-tests/`: how to run ios-slim in the background, and
-what its last line means. The other pages linked here are in `~/ios-slim/docs`.
+Now read [the skill](../skills/ios-simulator-tests/SKILL.md), in the clone's `skills/ios-simulator-tests/`: how to run ios-slim in the background, and
+what its last line means. `ios-slim --help` ends with the folder of the other pages.
 
 ## 3. Choose a UI test class
 
@@ -80,7 +80,8 @@ ios-slim test Target/Class --animations off
 Near its end each prints a line like `N passed, 0 failed, 0 skipped in W s on 1 simulator (T s of tests)`. Of each command's two T, take the
 smaller: a busy Mac only makes a run slower. A difference of less than a tenth is a tie.
 
-- **The second against the first:** faster, go on. A tie or slower, [stop here](#when-to-stop).
+- **The second against the first:** faster, go on. Slower, [stop here](#when-to-stop). A tie: go on only if there are several UI test classes, which
+  several simulators can share, or several agents on this Mac. Otherwise stop here.
 - **The third against the second:** if it was faster and passed both times, put `"animations": "off"` in the settings file. On a tie leave it out. It
   turns off UIKit's animations in the app under test, so a test about an animation will fail.
 - **A test fails in the second or third only:** most likely [it lacks a wait](#7-run-everything).
@@ -135,8 +136,9 @@ Then say:
 
 - whether you would keep it, and why;
 - what you had to fix before the project built, since every row includes it;
-- each test that failed, and whether it also fails with `--without all`;
+- each test that failed, and whether it also fails with `--without all,slim`;
 - every file you added or changed (`git status --short`), and that nothing is committed;
+- if `ios-slim` isn't on `PATH` yet: ask whether you may add the line from step 2 to `~/.zshenv`. Without it the next agent won't find the command;
 - what is on the Mac now: `~/ios-slim`, the command, the skill, and simulators called `ios-slim 1` and so on;
 - the versions of Xcode and iOS, if [nobody has tried them yet](troubleshooting.md#tried-and-not-tried);
 - the offer below, if most tests launch the app.

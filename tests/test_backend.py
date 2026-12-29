@@ -1,7 +1,8 @@
 import json, os, re, time
-from unittest.mock import Mock, patch
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from ios_slim import backend
+from ios_slim import backend, child
 from support import Command, Sandbox, mac, until
 
 
@@ -33,6 +34,15 @@ class TestBackend(Command):
         self.assertRegex(out, r"PROBLEM request load was still going 0\.5 s after the tests.*\n")
         self.assertRaises(ProcessLookupError, os.kill, int((self.home / "pid").read_text()), 0)
 
+    def test_a_request_that_waited_for_another_counts_too(self):
+        self.settings(request='f() { [ $1 = last ] || exec /bin/sleep .5; echo oops; exit 1; }; f')
+        _, out = self.finish(self.launch("asks-twice", "UI"), 1)
+        self.assertIn("PROBLEM request last failed: oops\n", out)
+
+    def test_all_requests_together_have_so_long_after_the_tests(self):
+        with self.assertRaisesRegex(RuntimeError, "longer than 9 s"):
+            child.run(["/bin/sleep", "5"], timeout=9, after=[time.monotonic() - 8.9])
+
     def test_a_request_that_breaks_the_answering_is_a_problem(self):
         self.settings(request=r"printf '\377'; :")
         _, out = self.finish(self.launch("asks", "UI"), 1)
@@ -49,19 +59,15 @@ class Parts(Sandbox):
     def test_a_failed_request_replies_and_fails_the_run(self):
         folder = self.base / "scratch" / "first"
         request, reply = folder / "host.request", folder / "host.ack"
-        problems = []
+        problems, ended = [], []
 
-        done = Mock()
+        def sleep(_):
+            request.write_text("one\nopen\ntwo words")
+            ended.append(time.monotonic())
 
-        def poll(_):
-            if done.wait.call_count == 1:
-                request.write_text("one\nopen\ntwo words")
-                return False
-            return True
-
-        done.wait.side_effect = poll
         command = 'answer() { echo "$IOS_SLIM_LANE:$2"; echo "no data" >&2; exit 1; }; answer'
-        backend.answer(str(self.project), command, "first", {"IOS_SLIM_LANE": "2"}, done, problems)
+        with patch.object(backend, "time", SimpleNamespace(sleep=sleep)):
+            backend.answer(str(self.project), command, "first", {"IOS_SLIM_LANE": "2"}, ended, problems)
         self.assertEqual(reply.read_text(), "one\nfailed\n2:two words\n")
         self.assertEqual(problems, ["request open two words failed: no data"])
         self.assertFalse(request.exists())

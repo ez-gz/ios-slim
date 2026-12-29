@@ -186,24 +186,25 @@ class Run:
                     results.problems.insert(0, 'three simulators did not come up: fix what the lines above say. If it isn\'t lane.up, run "ios-slim doctor", and don\'t start again until it exits 0.')
             return
         results.say(f"lane {number}: ready at {time.time() - results.start:.0f} s")
-        done, pool = threading.Event(), concurrent.futures.ThreadPoolExecutor(1)
+        ended = []
         try:
-            answers = plan.settings["request"] and pool.submit(backend.answer, results.root, plan.settings["request"], udid, {**env, **given}, done, results.problems)
-            log = lane.Lane(self, worker, number, udid, first).tests(path, unit)
-            if (first and plan.lib and plan.ui and not self.stop.is_set() and not log.gave_way
-                    and "speed" not in plan.settings["without"] and build.speed_check_result(plan.lib, udid) is None):
-                self.unchecked = udid
-            if plan.ui and not log.gave_way and (self.classes_left() is None or not log.state and not unit and self.classes_left() != 0):
-                self.closed = True   # went past every class and could run none, or nobody says which there are: nor can the next one
+            with concurrent.futures.ThreadPoolExecutor(1) as pool:   # its end waits for a request that is still going
+                answers = plan.settings["request"] and pool.submit(backend.answer, results.root, plan.settings["request"], udid, {**env, **given}, ended, results.problems)
+                try:
+                    log = lane.Lane(self, worker, number, udid, first).tests(path, unit)
+                    if (first and plan.lib and plan.ui and not self.stop.is_set() and not log.gave_way
+                            and "speed" not in plan.settings["without"] and build.speed_check_result(plan.lib, udid) is None):
+                        self.unchecked = udid
+                    if plan.ui and not log.gave_way and (self.classes_left() is None or not log.state and not unit and self.classes_left() != 0):
+                        self.closed = True   # went past every class and could run none, or nobody says which there are: nor can the next one
+                finally:
+                    ended.append(time.monotonic())
             if answers:
-                done.set()
                 answers.result()
         except Exception as error:
             results.problems.append(f"lane {number}: {type(error).__name__}: {error}")
             self.closed = True   # the run has failed, and the next lane may meet the same, for ever
         finally:
-            done.set()
-            pool.shutdown()   # a request may still be going
             if plan.settings["lane"].get("down"):   # before the lane is somebody else's, whose use of it stops this
                 backend.down_when_idle(results.root, number, udid, plan.settings["lane"])
             if self.unchecked != udid:   # the speed check keeps its simulator until the job ends
@@ -268,11 +269,11 @@ def options(arguments):
     p = argparse.ArgumentParser(prog="ios-slim test", description="Builds if something changed, then runs the tests on as many simulators as this Mac has room for.",
                                 epilog=f"A project's settings are in its {config.FILE}. Each is explained in\n{os.path.abspath(config.__file__)}",
                                 formatter_class=argparse.RawDescriptionHelpFormatter)   # the other one breaks a long path in two
-    p.add_argument("tests", nargs="*", metavar="TEST", help="Target, Target/Class or Target/Class/test; all of them without")
+    p.add_argument("tests", nargs="*", metavar="TEST", help="Target, Target/Class or Target/Class/test, for Swift Testing 'Target/Suite/test()'; all of them without")
     p.add_argument("--failed", action="store_true", help="only what is still failing. A run with --without, or with --animations other than the project's, is a trial and doesn't change which those are")
     p.add_argument("--lanes", type=int, help="at most this many simulators")
     p.add_argument("--repeat", type=int, help="each test this many times, to see how often one fails")
-    p.add_argument("--without", default="", metavar="PARTS", help=f"leave out parts of what makes tests faster: {', '.join(xctestrun.PARTS)} (then every iOS service is on). `all`: as Xcode would run the tests, on one slim simulator; `all,slim` is closest to Xcode")
+    p.add_argument("--without", default="", metavar="PARTS", help=f"leave out parts of what makes tests faster: {', '.join(xctestrun.PARTS)} (which leaves every iOS service on). `all`: as Xcode would run the tests, on one slim simulator; `all,slim` is closest to Xcode")
     p.add_argument("--animations", choices=("on", "off"), help="off: the app shows no UIKit animations, and tests don't wait for them")
     p.add_argument("--share", choices=("classes", "tests"), help="tests: a simulator with no class left helps with one still going, from its last test")
     p.add_argument("--backwards", action="store_true", help="every UI test class from its last test: finds tests that lean on the one before them")

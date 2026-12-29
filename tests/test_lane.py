@@ -75,6 +75,10 @@ class TestLane(Command):
         result, _ = self.finish(self.launch("late-result", "Unit/Shelf"))
         self.assertEqual(list(result["tests"]), ["Unit/Shelf/holds()"])
 
+    def test_xctest_cannot_speak_for_swift_testing_in_each_configuration(self):
+        _, out = self.finish(self.launch("german-mixed", "Unit"), 1)
+        self.assertIn("PROBLEM couldn't read Xcode's result bundle", out)
+
     def test_swift_without_a_tests_section(self):
         self.finish(self.launch("old-swift", "Unit"))
 

@@ -27,7 +27,7 @@ def build(args, log):
     if mode == "no-ui":
         del data["UI"]
     swift = {"swiftui": "UI", "quiet": "UI", "mixed": "Unit", "unshared": "Unit", "unshared-fail": "Unit", "unshared-error": "Unit", "unshared-cut": "Unit",
-             "absent": "Unit", "namesakes": "Unit", "swift": "Unit", "old-swift": "Unit", "late-result": "Unit"}.get(mode)
+             "absent": "Unit", "namesakes": "Unit", "swift": "Unit", "old-swift": "Unit", "late-result": "Unit", "german-mixed": "Unit"}.get(mode)
     for swift in ["UI", "Unit"] if mode == "both" else [swift] if swift else []:
         bundle = products / (swift + ".xctest")
         bundle.mkdir(exist_ok=True)
@@ -152,6 +152,11 @@ def run(args, log):
         bundle.mkdir(parents=True)
         (bundle / "tests.json").write_text(json.dumps(dict(testNodes=[dict(nodeType="Unit test bundle", name="Unit", children=cases)])))
         return 0
+    if mode == "german-mixed":   # the Swift test runs in English only
+        for tests in (1, 0):
+            say("Test Case '-[Unit.Sums testOne]' passed (0.1 seconds).\nTest Suite 'All tests' passed.\n" + "\u2714 Test holds() passed after 0.1 seconds.\n" * tests
+                + f"\u2714 Test run with {tests} tests passed after 0.1 seconds.")
+        return 0
     if mode == "unordered":
         say("ios-slim: can't change the order of tests")
     if mode == "both":
@@ -202,7 +207,8 @@ def run(args, log):
                 continue  # claimed, but the lane never ran it
             for method in methods:
                 if mode == "partial" and method == "testThree" or method == "testTwo" and (mode.startswith("fewer") and i == 3 or mode == "skips-once" and i > 1
-                                                                                      or mode in ("german-less", "german-skips") and i > rounds / 2):
+                                                                                      or mode in ("german-less", "german-skips") and i > rounds / 2
+                                                                                      or mode == "german-disabled" and i > rounds / 2 + 1):
                     continue
                 case = "Test Case '-[%s %s]'" % (name.replace("/", "."), method)
                 say(case, "started.")
@@ -244,7 +250,7 @@ def run(args, log):
                 failed = method == "testTwo" and (mode == "fail" or mode == "repeat" and i == 2) or mode == "many" or mode == "endless"
                 if failed:
                     say(f"/Sample.swift:9: error: -[UI.Alpha {method}] : wrong total")
-                skipped = mode == "skips" or method == "testTwo" and (mode in ("skips-one", "skips-once") or mode == "fewer-skips" and i == 2)
+                skipped = mode == "skips" or method == "testTwo" and (mode in ("skips-one", "skips-once") or mode == "german-disabled" and i > rounds / 2)
                 say(case, "failed" if failed else "skipped" if skipped else "passed", f"({i}.0 seconds).")
         say("Test Suite 'All tests' passed.")
         if i < rounds:
@@ -255,11 +261,13 @@ def run(args, log):
         while True:
             os.utime(log.name)
             yield
-    if mode == "asks":   # and doesn't wait for the answer
+    if mode.startswith("asks"):   # and doesn't wait for the answer
         asked = Path(config.scratch("first")) / "host.request"
         asked.write_text("one\nload")
         while asked.exists():
             sleep(.01)
+        if mode == "asks-twice":
+            asked.write_text("two\nlast")
     if mode == "late-banner":   # what it says while it is being stopped
         os.utime(log.name, (1, 1))
         try:

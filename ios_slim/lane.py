@@ -82,7 +82,7 @@ class Lane:
         if self.plan.args.repeat:
             bundles = float("inf")   # each round ends like a whole run: only xcodebuild's own last line counts
         log = xclog.Log()
-        self.history.swift_runs, self.history.nameless = [], 0   # Swift Testing's tests all run again after a stall, and so does each target
+        self.history.swift_runs, self.history.ends = [], [t for t in self.history.ends if t]   # Swift Testing's tests all run again after a stall, and so does each target
         try:
             with open(self.log_path, errors="replace", newline="") as f:
                 f.seek(begins)
@@ -141,7 +141,7 @@ class Lane:
 
     def needs_names(self):
         """Only the finished result bundle can confirm a Swift suite or test by name, and that it ran in each configuration."""
-        return any(self.plan.may_be_swift(t) and ("/" in t or self.plan.configurations[t] > 1) and not xclog.seen(self.history.state, t) for t in self.chosen)
+        return any(self.plan.bundle_count([t]) > 1 or "/" in t and not xclog.seen(self.history.state, t) for t in self.chosen if self.plan.may_be_swift(t))
 
     def resolve_swift_names(self, expected):
         """Gives Swift Testing's tests their whole names, from the newest result bundle. `expected`: say so if it can't be read."""

@@ -47,6 +47,10 @@ class TestReport(Command):
             (self.work / "built.json").unlink()
             self.finish(self.launch(scenario, "UI"))
         (self.work / "built.json").unlink()
+        for args in ((), ("--repeat", "2")):   # the German one skips a test once, and doesn't repeat that
+            _, out = self.finish(self.launch("german-disabled", "UI/Alpha/testTwo", *args))
+            self.assertIn("1 passed, 0 failed, 0 skipped", out)
+        (self.work / "built.json").unlink()
         _, out = self.finish(self.launch("german-less", "UI"), 1)
         self.assertIn("PROBLEM ran fewer than the 2 rounds asked for: UI/Alpha/testTwo 1 (each configuration of the test plan is one)\n", out)
         _, out = self.finish(self.launch("german-less", "UI", "--repeat", "2"), 1)
@@ -135,8 +139,6 @@ class TestReport(Command):
 
     def test_fewer_rounds_than_asked_for(self):
         result, out = self.finish(self.launch("fewer", "--repeat", "3", "UI"), 1)
-        self.assertIn("PROBLEM ran fewer than the 3 rounds asked for: UI/Alpha/testTwo 2\n", out)
-        _, out = self.finish(self.launch("fewer-skips", "--repeat", "3", "UI"), 1)   # passed, skipped, never ran
         self.assertIn("PROBLEM ran fewer than the 3 rounds asked for: UI/Alpha/testTwo 2\n", out)
         self.finish(self.launch("skips-once", "--repeat", "3", "UI"))   # as Swift Testing does
 

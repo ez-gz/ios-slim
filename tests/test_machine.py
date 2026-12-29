@@ -154,6 +154,10 @@ class Guards(Sandbox):
         self.assertTrue(machine.ended(p.pid, 5))   # not waited for: its pid is still there
         os.kill(p.pid, 0)
 
+    def test_no_process_can_start_when_the_guard_is_needed_most(self):
+        with patch("subprocess.run", side_effect=BlockingIOError(35, "Resource temporarily unavailable")):
+            self.assertEqual(machine.swapped_out(7), 7)
+
     def test_the_mac_itself_is_read(self):
         with patch.dict(os.environ, PATH="/usr/bin:/usr/sbin"), ThreadPoolExecutor(1) as pool:   # with a thread about, as in `doctor`
             pool.submit(int).result()

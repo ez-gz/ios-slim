@@ -56,14 +56,13 @@ def fingerprint(root, names, *more):
 
 
 def definitions(root, names, prepare):
-    """What the project is made from: files with the usual names, those `prepare` names, and the specs these name (XcodeGen's `include`)."""
+    """What the project is made from: files with the usual names, those `prepare` names, and specs whose name is in these (`include`). One too many does no harm."""
     found, new = [], [n for n in names if PROJECT_INPUTS.fullmatch(n) or os.path.basename(n.rstrip("/")) in prepare]
     while new:
         found.append(new.pop())
         with contextlib.suppress(OSError), open(os.path.join(root, found[-1]), errors="replace") as f:
-            text, at = f.read(), os.path.dirname(found[-1]) or "."
-            new += [n for n in names if n.endswith((".yml", ".yaml", ".json")) and os.path.basename(n) in text and n not in found + new
-                    and re.search(r"(?<![\w./-])(\./)?" + re.escape(os.path.relpath(n, at)), text)]
+            text = f.read()
+            new += [n for n in names if n.endswith((".yml", ".yaml", ".json")) and os.path.basename(n) in text and n not in found + new]
     return sorted(found)
 
 

@@ -44,12 +44,12 @@ class TestBuild(Command):
         self.assertEqual((self.home / "builds").read_text().split(), ["built"] * 2)
 
     def test_prepare_runs_again_when_a_definition_changed_and_only_then(self):
-        for name, text in (("app.yaml", "include: [parts/base.yml]"), ("parts/base.yml", "include:\n  - path: ../more.json"), ("more.json", "{}"), ("other.yml", ""), ("parts/more.json", "")):
+        for name, text in (("app.yaml", "include: [../project/parts/base.yml]"), ("parts/base.yml", "include:\n  - path: ../more.json"), ("more.json", "{}"), ("other.yml", "")):
             (self.project / name).parent.mkdir(exist_ok=True)
             (self.project / name).write_text(text)
         (self.project / "Sample.xcodeproj").mkdir()
         self.settings(prepare='echo ran >> "$HOME/prepared"; : xcodegen --spec app.yaml')
-        for changed, runs in ((None, 1), ("other.yml", 1), ("parts/more.json", 1), ("app.yaml", 2), ("parts/base.yml", 3), ("more.json", 4)):
+        for changed, runs in ((None, 1), ("other.yml", 1), ("app.yaml", 2), ("parts/base.yml", 3), ("more.json", 4)):
             if changed:
                 with (self.project / changed).open("a") as f:
                     f.write(" ")

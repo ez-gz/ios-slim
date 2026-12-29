@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+from types import SimpleNamespace
 
 from ios_slim import xclog
 
@@ -130,7 +131,7 @@ class Logs(unittest.TestCase):
     def test_the_result_bundle_has_the_rounds_of_swift_tests(self):
         log, nodes = self.swift('iter')
         log.exact(nodes)
-        self.assertEqual((log.rounds['DemoTests/Shelf/breaks()'], log.rounds['DemoTests/Shelf/named(n:)']), ([2, 2], [0, 2]))
+        self.assertEqual((log.rounds['DemoTests/Shelf/breaks()'], log.rounds['DemoTests/Shelf/named(n:)']), ([2, 2, 0], [0, 2, 0]))
 
     def test_a_round_is_one_of_every_argument_and_of_each_configuration(self):
         log, nodes = self.swift('iter')
@@ -138,11 +139,11 @@ class Logs(unittest.TestCase):
         whole = json.loads(json.dumps(case))
         case['children'][1]['children'].pop()   # the second argument's second repetition
         log.exact(nodes)
-        self.assertEqual(log.rounds['DemoTests/Shelf/named(n:)'], [0, 1])
+        self.assertEqual(log.rounds['DemoTests/Shelf/named(n:)'], [0, 1, 0])
         case['children'] = [dict(nodeType='Test Plan Configuration', name=n, children=whole['children']) for n in ('English', 'German')]
         log, _ = self.swift('iter')
         log.exact(nodes)
-        self.assertEqual(log.rounds['DemoTests/Shelf/named(n:)'], [0, 4])
+        self.assertEqual(log.rounds['DemoTests/Shelf/named(n:)'], [0, 4, 0])
 
     def test_the_result_bundle_hides_no_failure_and_leaves_xctest_alone(self):
         case = lambda name, at, result: {'nodeType': 'Test Case', 'name': name, 'nodeIdentifier': at, 'result': result}
@@ -180,13 +181,23 @@ class Logs(unittest.TestCase):
         log.read(case('UI', 'Alpha', 'testTwo', 'started') + '\nRestarting after unexpected exit\n')
         log.read(case('UI', 'Alpha', 'testTwo', 'started') + '\n')
         log.cut()
-        self.assertEqual(log.rounds, {'UI/Alpha/testOne': [1, 3], 'buy()': [1, 2], 'UI/Alpha/testTwo': [2, 2]})
+        self.assertEqual(log.rounds, {'UI/Alpha/testOne': [1, 3, 0], 'buy()': [1, 2, 0], 'UI/Alpha/testTwo': [2, 2, 0]})
 
     def test_bundle_names_disambiguate_objective_c_tests(self):
         log = xclog.Log()
         for target in ('Unit', 'UI'):
             log.read(f"Test Suite '{target}.xctest' started\nTest Case '-[Same testOne]' passed (1.0 seconds).\n")
         self.assertEqual(log.finished(), ['Unit/Same/testOne', 'UI/Same/testOne'])
+
+    def test_a_target_is_over_when_its_bundle_is(self):
+        log = xclog.Log().read("Test Suite 'A.xctest' started\nTest Suite 'A.xctest' passed\nTest Suite 'All tests' passed\n" + case('B', 'C', 'testTwo', 'passed', 1) + '\n')
+        self.assertEqual(log.state, {'B/C/testTwo': 'passed'})
+        log.read("Test Suite 'A.xctest' started\n")
+        log.cut()
+        self.assertIsNone(log.target)
+
+    def test_a_target_that_says_it_failed(self):
+        self.assertTrue(xclog.Log().read("Test Suite 'B.xctest' failed at 12:00:00.\n").said_failed)
 
     def test_the_order_of_lanes_changes_nothing(self):
         ends = {s: xclog.Log().read(case('UI', 'Alpha', 'testOne', s) + '\n') for s in ('skipped', 'passed', 'started', 'failed')}
@@ -199,14 +210,42 @@ class Logs(unittest.TestCase):
         log, nodes = self.swift('iter')
         log.state['a name \u2215 with words'] = 'failed'
         log.exact(nodes)
-        self.assertEqual((log.state['DemoTests/Shelf/named(n:)'], log.rounds['DemoTests/Shelf/named(n:)']), ('failed', [1, 2]))
+        self.assertEqual((log.state['DemoTests/Shelf/named(n:)'], log.rounds['DemoTests/Shelf/named(n:)']), ('failed', [1, 2, 0]))
+
+    def test_a_round_that_failed_fails_the_test_whatever_xcode_says_of_the_whole(self):
+        log, nodes = self.swift('iter')
+        case = next(c for name, c in xclog.cases(nodes) if name.endswith('named(n:)'))
+        case['children'][0]['children'][1]['result'] = 'Failed'
+        log.exact(nodes)
+        self.assertEqual((log.state['DemoTests/Shelf/named(n:)'], log.rounds['DemoTests/Shelf/named(n:)']), ('failed', [1, 2, 0]))
+
+    def test_skipped_only_if_no_round_passed(self):
+        for one, other in (('passed', 'skipped'), ('skipped', 'passed')):
+            log = xclog.Log().read(case('UI', 'Alpha', 'testOne', one, 1) + '\n' + case('UI', 'Alpha', 'testOne', other, 1) + '\n')
+            self.assertEqual((log.state, log.rounds), ({'UI/Alpha/testOne': 'passed'}, {'UI/Alpha/testOne': [0, 2, 1]}))
+        log = xclog.Log().read('✔ Test buy() passed after 0.1 seconds.\n➜ Test buy() skipped.\n')
+        self.assertEqual(log.state, {'buy()': 'passed'})
+        rounds = [dict(nodeType='Test Plan Configuration', name=r, result=r) for r in ('Passed', 'Skipped')]
+        log.exact([dict(nodeType='Unit test bundle', name='Unit', children=[dict(nodeType='Test Case', name='buy()', nodeIdentifier='buy()', result='Skipped', children=rounds)])])
+        self.assertEqual((log.state, log.rounds), ({'Unit/buy()': 'passed'}, {'Unit/buy()': [0, 2, 1]}))
+
+    def test_an_end_without_a_name_counts_for_one_target_only(self):
+        plan = SimpleNamespace(unit=['A', 'B'], ui=[], swift={'A', 'B'}, args=SimpleNamespace(tests=[]), bundle_count=len)
+        end = "Test Suite 'Selected tests' passed.\n"
+        log = xclog.Log().read(end + '✔ Test holds() passed after 0.1 seconds.\n')
+        log.exact([dict(nodeType='Unit test bundle', name='A', children=[dict(nodeType='Test Case', name='holds()', nodeIdentifier='S/holds()', result='Passed')])])
+        self.assertEqual(xclog.Totals([log]).missing(plan, [log]), ([], ['B']))
+        log.read(end)
+        self.assertEqual(xclog.Totals([log]).missing(plan, [log]), ([], []))
+        log = xclog.Log().read(case('A', 'C', 'testOne', 'passed', 1) + '\n' + end + end)   # its own lines say whose end the first one is
+        self.assertEqual(xclog.Totals([log]).missing(plan, [log]), ([], []))
 
     def test_restart_after_unfinished_only_and_bundles(self):
         log = xclog.Log().read(case('UI', 'Alpha', 'testCrash', 'started') + '\nRestarting after unexpected exit\n' +
                                "Test Suite 'All tests' failed at 2026-01-01.\nExecuted 0 tests, with 0 failures\n")
         self.assertEqual(log.crashed, ['UI/Alpha/testCrash'])
         self.assertIn('crashed', log.errors['UI/Alpha/testCrash'][0])
-        self.assertEqual(log.bundles, 1)
+        self.assertEqual(len(log.ends), 1)
         normal = xclog.Log().read(case('UI', 'Alpha', 'testFail', 'started') + '\n' +
                                   case('UI', 'Alpha', 'testFail', 'failed', 1) + '\nRestarting after unexpected exit\n')
         self.assertEqual(normal.crashed, [])
@@ -226,7 +265,7 @@ class Logs(unittest.TestCase):
         log.over = True
         self.assertIsNone(xclog.why_stop(log, 29, 1, 20, 30))   # a test may have printed that line
         self.assertEqual(xclog.why_stop(log, 30, 1, 20, 30), ('over', ''))
-        log.bundles = 1
+        log.ends = [None]
         self.assertEqual(xclog.why_stop(log, 0, 1, 20, 30), ('over', ''))
         log = xclog.Log(); log.crashed = ['a', 'b', 'c']
         self.assertEqual(xclog.why_stop(log, 0, 1, 20, 30), ('crashed', 'c'))

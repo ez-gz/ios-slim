@@ -1,11 +1,11 @@
 """Run the project's lane.up, request and lane.down commands for runner.py.
 Never tear down a backend that another run has started using."""
-import contextlib, os, subprocess, tempfile, uuid
+import contextlib, os, subprocess, tempfile, time, uuid
 
 from . import child, config
 
 SETUP = 600   # seconds that `lane.up` may take
-LATE = 10     # seconds that a `request` may go on after the tests: the simulator isn't given back before that
+LATE = 10     # seconds that requests may go on after the tests, all together: the simulator isn't given back before that
 
 
 def up(root, folder, lane, env):
@@ -29,21 +29,24 @@ def up(root, folder, lane, env):
         return dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
 
 
-def answer(root, command, udid, env, done, problems):
-    """Runs the project's `request` command for what a test asks of the Mac (kit/SlimHost.swift)."""
+def answer(root, command, udid, env, ended, problems):
+    """Runs the project's `request` command for what a test asks of the Mac (kit/SlimHost.swift). `ended`: gets the time when the tests are over."""
     folder = config.scratch(udid)
     asked, answered = folder + "/host.request", folder + "/host.ack"
     with contextlib.suppress(FileNotFoundError):
         os.remove(asked)   # of a run that was stopped
-    while not done.wait(0.05):
+    over = False
+    while not over or os.path.exists(asked):   # one more look after the end: what was asked until then is answered too
+        over = bool(ended)
         if not os.path.exists(asked):
+            time.sleep(0.05)
             continue
         with open(asked) as f:
             nonce, _, words = f.read().partition("\n")
         os.remove(asked)
         with tempfile.TemporaryFile("w+") as errors:
             try:
-                code, out = child.run(["/bin/bash", "-c", command + ' "$@"', "request", *words.split("\n")], cwd=root, timeout=LATE, after=done,
+                code, out = child.run(["/bin/bash", "-c", command + ' "$@"', "request", *words.split("\n")], cwd=root, timeout=LATE, after=ended,
                                       env={**os.environ, **env}, stdout=subprocess.PIPE, stderr=errors, text=True)
             except RuntimeError:
                 return problems.append(f"request {' '.join(words.split())} was still going {LATE} s after the tests, and was ended. Let the test wait for it (slimHost's `timeout`)")

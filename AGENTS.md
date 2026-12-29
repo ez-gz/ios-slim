@@ -17,7 +17,7 @@ name. Its decisions stand unless the task is to change them. Before you try to m
 | `ios_slim/runner.py` | `ios-slim test` options, checkout lock, class order, lane assignments and final line |
 | `ios_slim/build.py` | Fingerprints, build turn, project and library builds, speed library check |
 | `ios_slim/xctestrun.py` | Reads targets, selects tests and writes each lane's copy of the test plan |
-| `ios_slim/backend.py` | Runs `lane.up`, answers `request` and schedules `lane.down` |
+| `ios_slim/backend.py` | The project's own server for each simulator: runs `lane.up`, answers `request`, schedules `lane.down` |
 | `ios_slim/lane.py` | Runs and watches one lane's tests, including retries after a stall |
 | `ios_slim/xclog.py` | Parses and combines `xcodebuild` logs. Pure |
 | `ios_slim/report.py` | Progress, verdict, `result.json`, `junit.xml`, class times and failures for `--failed` |
@@ -30,9 +30,10 @@ name. Its decisions stand unless the task is to change them. Before you try to m
 | `examples/Demo` | An ordinary app with ordinary UI tests |
 | `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `compare.py`, `where.py` read the logs |
 | `tests/` | Of everything in Python, with a stand-in for `xcodebuild`. No simulator, about a minute |
-| To add a setting | Default in `PROJECT` or `MAC`, check in `_check`, all in `ios_slim/config.py`. Test that in `tests/test_config.py`, and what it does in a run with `Command.settings` (`tests/support.py`) and `tests/fake_xcodebuild.py`. If it names tests, treat it like `skip` in `Plan` (`ios_slim/xctestrun.py`) |
-| To add a faster part in the app | Start it in `inject/app/Start.swift`. Map its name in `ios_slim/xctestrun.py` (`PARTS`). Check `test_the_parts_that_are_left_out` in `tests/test_xctestrun.py` |
+| To add a setting | Default in `PROJECT` or `MAC`, check in `_check`, all in `ios_slim/config.py`. Test that in `tests/test_config.py`, and what it does in a run with `Command.settings` (`tests/support.py`) and `tests/fake_xcodebuild.py`. If it names tests, treat it like `skip` in `Plan` (`ios_slim/xctestrun.py`). If it changes the build, add it to `current` in `for_testing` (`ios_slim/build.py`). If its option can change which tests pass, add it to `args.trial` (`ios_slim/runner.py`) |
+| To add a faster part | Follow [Add a part](inject/README.md#add-a-part). It starts in `Start.swift` of `inject/app/` or `inject/runner/`, `PARTS` in `ios_slim/xctestrun.py` turns it off, and `test_the_parts_that_are_left_out` in `tests/test_xctestrun.py` checks that |
 | To time another call to XCTest | Add it to `install` in `inject/runner/Costs.swift`, with its Objective-C types. `--costs` turns it on and `ios_slim/xclog.py` reads any name |
+| To lend simulators to another test tool | `ios-slim run -- COMMAND` does that already. Only Xcode's tests go through `runner.py` |
 | To read a new kind of log line | Start at `Log.line` in `ios_slim/xclog.py`. Test in `tests/test_xclog.py` |
 
 ## Rules
@@ -55,18 +56,18 @@ name. Its decisions stand unless the task is to change them. Before you try to m
 
 The Mac you are on may be running others' tests through the installed ios-slim. Keep your copy away from their queue and their simulators:
 
-```
+```sh
 export IOS_SLIM_HOME=$(mktemp -d); echo '{"name": "ios-slim-dev"}' > $IOS_SLIM_HOME/config.json
-/usr/bin/python3 -m unittest discover -s tests      no simulator needed
-bin/ios-slim test --help                             safe, as is --help on every command
+/usr/bin/python3 -m unittest discover -s tests    # no simulator needed
+bin/ios-slim test --help                           # safe, as is --help on every command
 ```
 
 These need a simulator and load the Mac. Ask first if others are working:
 
-```
-cd examples/Demo && ../../bin/ios-slim test                  with everything
-cd examples/Demo && ../../bin/ios-slim test --without all    as Xcode would, to compare
-bench/run.sh                                                four ways, four times each, in turns: ~7 min a round
+```sh
+(cd examples/Demo && ../../bin/ios-slim test)                  # with everything
+(cd examples/Demo && ../../bin/ios-slim test --without all)    # as Xcode would, to compare
+bench/run.sh                                                   # four ways, four times each, in turns: ~7 min a round
 ```
 
 After a change to `inject/`, or with a new Xcode, also run with `IOS_SLIM_CHANGES=audit`, and `inject/speed/check.sh` if it was in `speed/`.
