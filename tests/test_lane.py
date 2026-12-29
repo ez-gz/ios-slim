@@ -13,6 +13,11 @@ class TestLane(Command):
         self.assertIn("passed the second time: UI/Alpha/testTwo", out)
         self.assertEqual(result["tests"]["UI/Alpha/testTwo"]["state"], "passed")
 
+    def test_a_failure_after_a_stall_is_no_pass(self):
+        _, out = self.finish(self.launch("stall-fail", "UI"), 1)
+        self.assertIn("FAILED UI/Alpha/testTwo", out)
+        self.assertNotIn("passed the second time", out)
+
     def test_second_stall_fails(self):
         result, out = self.finish(self.launch("twice", "UI"), 1)
         self.assertEqual(result["tests"]["UI/Alpha/testTwo"]["state"], "failed")

@@ -68,7 +68,8 @@ def verdict(a, b):
     if by_luck <= 0.05 and diff:
         return f"{what}, and that is bigger than the noise: luck does this 1 time in {1 / by_luck:.0f}."
     if max(a) < min(b) or max(b) < min(a):
-        return f"PROBABLY {what}: the two sides don't overlap, but with this few runs luck does that 1 time in {1 / by_luck:.0f}. Take more."
+        return (f"PROBABLY {what}: the two sides don't overlap, but with this few runs "
+                f"luck does that 1 time in {1 / by_luck:.0f}. Take more.")
     return f"NOT BIGGER THAN THE NOISE: {what}, and luck does as much {100 * by_luck:.0f}% of the time."
 
 
@@ -86,12 +87,14 @@ def main():
     names = sorted({x.test for r in both for x in r.attempts})
     states = [r.states() for r in both]
     shared = [n for n in names if all(s.get(n) == "passed" for s in states)]
-    print(f"before: {len(before)} run{'s' * (len(before) != 1)}, after: {len(after)} run{'s' * (len(after) != 1)}, {len(shared)} tests passed in all of them")
+    print(f"before: {len(before)} run{'s' * (len(before) != 1)}, after: {len(after)} run{'s' * (len(after) != 1)}, "
+          f"{len(shared)} tests passed in all of them")
     changed = [(n, outcome(before, n), outcome(after, n)) for n in names]
     changed.sort(key=lambda c: "failed" not in c[1] + c[2])
     differ = [f"  {n}: before {x}; after {y}" for n, x, y in changed if x != y]
     if differ:
-        print("DIFFERENT TESTS: these are not the same work\n" + "\n".join(differ[:12]) + (f"\n  and {len(differ) - 12} more" if len(differ) > 12 else ""))
+        more = f"\n  and {len(differ) - 12} more" if len(differ) > 12 else ""
+        print("DIFFERENT TESTS: these are not the same work\n" + "\n".join(differ[:12]) + more)
     left = len(names) - len(shared) - len(differ)
     if left:
         print(f"{left} more did not pass in every run, on both sides alike, and are left out of the times")

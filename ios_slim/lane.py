@@ -16,10 +16,9 @@ class Lane:
     def tests(self, path, unit):
         """Runs them, and starts again after a stall without those that are through."""
         self.chosen, seen_stalls = unit + self.plan.ui, []
-        # Not with --repeat: the other tests would miss rounds. Nor with several configurations: what passed in the first
-        # would be left out in the others too.
+        # Skipping a finished test would also skip later rounds or configurations.
         no_retry = bool(self.plan.args.repeat) or max(self.plan.configurations.values()) > 1
-        skip = [s for s in self.plan.settings["skip"] if not any(t == s or t.startswith(s + "/") for t in self.plan.args.tests)]
+        skip = [s for s in self.plan.settings["skip"] if not xclog.seen(self.plan.args.tests, s)]
         self.history = xclog.Log()
         self.results.logs.append(self.history)
         try:
@@ -33,46 +32,57 @@ class Lane:
                     self.results.problems.append(f"the test runner crashed three times, last in {detail}")
                 if why not in ("idle", "silent"):
                     break
-                test = log.running() or "?"
-                can_skip = "/" in test   # xcodebuild can leave it out next time
-                picture = self.picture(test)
-                if picture:
-                    self.history.evidence.setdefault(test, picture)
-                # Not again if it had failed before it stalled.
-                must_stop = len(seen_stalls) >= 8 or not can_skip or no_retry
-                last = test in seen_stalls or must_stop or bool(self.history.errors.get(test))
-                self.results.say(f"stalled: {test} ({detail}, after {log.step or '?'}){'' if last else '; trying it once more'}." + (f" Picture: {picture}" if picture else ""))
-                if last:
-                    self.history.state[test] = "failed"
-                    self.history.errors.setdefault(test, []).append(f"stalled{' twice' * (test in seen_stalls)}: {detail}, after {log.step or '?'}. In a UI test the usual cause is a system alert over the app")
-                    with self.results.lock:
-                        self.results.retried = [t for t in self.results.retried if t != test]
-                    skip.append(test)
-                    if must_stop:
-                        break
-                else:
-                    seen_stalls.append(test)
-                    with self.results.lock:
-                        self.results.retried.append(test)
-                    self.history.state.pop(test, None)
+                if not self.retry_after_stall(log, detail, seen_stalls, skip, no_retry):
+                    break
                 skip = sorted(set(skip) | set(log.finished()))
         finally:
             os.remove(path)
-            with contextlib.suppress(FileNotFoundError):   # the app's output isn't in the log, so the libraries write it here (slim_unfit)
-                with open(config.scratch(self.udid) + "/unfit", errors="replace") as f:
-                    self.results.unfit |= set(f.read().splitlines())
+            # The app's output isn't in the log, so the libraries write it here (slim_unfit).
+            with contextlib.suppress(FileNotFoundError), open(config.scratch(self.udid) + "/unfit", errors="replace") as f:
+                self.results.unfit |= set(f.read().splitlines())
         return self.history
 
-    def attempt(self, path, skip):
+    def retry_after_stall(self, log, detail, seen_stalls, skip, no_retry):
+        """A failed test stays failed, but the lane can still run the remaining tests if Xcode can skip it."""
+        test = log.running() or "?"
+        picture = self.picture(test)
+        if picture:
+            self.history.evidence.setdefault(test, picture)
+        must_stop = len(seen_stalls) >= 8 or "/" not in test or no_retry
+        last = test in seen_stalls or must_stop or bool(self.history.errors.get(test))
+        reason = f"{detail}, after {log.step or '?'}"
+        retry = "" if last else "; trying it once more"
+        self.results.say(f"stalled: {test} ({reason}){retry}." + (f" Picture: {picture}" if picture else ""))
+        if last:
+            self.history.state[test] = "failed"
+            twice = " twice" if test in seen_stalls else ""
+            self.history.errors.setdefault(test, []).append(
+                f"stalled{twice}: {reason}. In a UI test the usual cause is a system alert over the app")
+            with self.results.lock:
+                self.results.retried = [t for t in self.results.retried if t != test]
+            skip.append(test)
+            return not must_stop
+        seen_stalls.append(test)
+        with self.results.lock:
+            self.results.retried.append(test)
+        self.history.state.pop(test, None)
+        return True
+
+    def test_command(self, path, skip):
         command = ["xcodebuild", "test-without-building", "-xctestrun", path, "-destination", f"id={self.udid}",
                    "-parallel-testing-enabled", "NO", "-test-timeouts-enabled", "YES",
                    "-default-test-execution-time-allowance", str(self.plan.settings["allowance"]), "-derivedDataPath", self.derived]
         version = re.match(r"Xcode (\d+)", build.xcode_version())
         if version and int(version[1]) >= 16 and "all" not in self.plan.settings["without"]:   # an older one ends at a word it doesn't know
             command += ["-collect-test-diagnostics", "never"]
-        command += [f"-{how}-testing:{xctestrun.rename(self.plan.target_names, t)}" for how, items in (("only", self.chosen), ("skip", skip)) for t in items]
+        for how, items in (("only", self.chosen), ("skip", skip)):
+            command.extend(f"-{how}-testing:{xctestrun.rename(self.plan.target_names, t)}" for t in items)
         if self.plan.args.repeat:
             command += ["-test-iterations", str(self.plan.args.repeat)]
+        return command
+
+    def attempt(self, path, skip):
+        command = self.test_command(path, skip)
         with open(self.log_path, "a") as out:
             begins = out.tell()
             xcode = child.start(command, cwd=self.results.root, stdout=out, stderr=subprocess.STDOUT)
@@ -82,7 +92,8 @@ class Lane:
         if self.plan.args.repeat:
             bundles = float("inf")   # each round ends like a whole run: only xcodebuild's own last line counts
         log = xclog.Log()
-        self.history.swift_runs, self.history.ends = [], [t for t in self.history.ends if t]   # Swift Testing's tests all run again after a stall, and so does each target
+        # After a stall every target and every Swift Testing test runs again.
+        self.history.swift_runs, self.history.ends = [], [t for t in self.history.ends if t]
         try:
             with open(self.log_path, errors="replace", newline="") as f:
                 f.seek(begins)
@@ -105,9 +116,11 @@ class Lane:
         if any(self.history.swift_runs):
             # Cut off before its bundle was done, as after a failure in a stock run, where it goes on to diagnose: no news then.
             self.resolve_swift_names(expected=code is not None)
-        if (code or log.said_failed) and not log.swift_failed and "failed" not in log.state.values():
+        xcode_failed = code or log.said_failed
+        if xcode_failed and not log.swift_failed and "failed" not in log.state.values():
             said = [line for line in log.tail if "error" in line.lower()] or log.tail
-            self.results.problems.append(f"xcodebuild {f'ended with {code}' if code else 'says FAILED'}, though no test failed: " + " | ".join(said[-3:])[:400])
+            status = f"ended with {code}" if code else "says FAILED"
+            self.results.problems.append(f"xcodebuild {status}, though no test failed: " + " | ".join(said[-3:])[:400])
         return (log, *(why or ("over", "")))
 
     def watch(self, xcode, f, log, bundles, swift):
@@ -141,22 +154,30 @@ class Lane:
 
     def needs_names(self):
         """Only the finished result bundle can confirm a Swift suite or test by name, and that it ran in each configuration."""
-        return any(self.plan.bundle_count([t]) > 1 or "/" in t and not xclog.seen(self.history.state, t) for t in self.chosen if self.plan.may_be_swift(t))
+        for item in filter(self.plan.may_be_swift, self.chosen):
+            if self.plan.bundle_count([item]) > 1 or ("/" in item and not xclog.seen(self.history.state, item)):
+                return True
+        return False
 
     def resolve_swift_names(self, expected):
         """Gives Swift Testing's tests their whole names, from the newest result bundle. `expected`: say so if it can't be read."""
         try:
             path = max(glob.glob(glob.escape(self.derived) + "/Logs/Test/*.xcresult"), key=os.path.getmtime)
-            out = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", path, "--compact"], capture_output=True, text=True, timeout=60)
+            command = ["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", path, "--compact"]
+            out = subprocess.run(command, capture_output=True, text=True, timeout=60)
             self.history.exact(json.loads(out.stdout)["testNodes"])
         except (ValueError, KeyError, OSError, subprocess.TimeoutExpired) as error:
             if self.needs_names():
-                self.results.problems.append(f"couldn't read Xcode's result bundle ({type(error).__name__}), and nothing else says in which suite and configuration a Swift Testing test ran. "
-                                             f"Run it again, or the whole target: ios-slim test {' '.join(sorted({t.split('/')[0] for t in self.chosen}))}. Please report it at {config.ISSUES}")
+                targets = " ".join(sorted({t.split("/")[0] for t in self.chosen}))
+                self.results.problems.append(
+                    f"couldn't read Xcode's result bundle ({type(error).__name__}), and nothing else says in which suite "
+                    "and configuration a Swift Testing test ran. "
+                    f"Run it again, or the whole target: ios-slim test {targets}. Please report it at {config.ISSUES}")
             elif expected:
-                self.results.say(f"couldn't check the full Swift Testing names in the result bundle ({type(error).__name__}). The result still counts, with the log's short names. "
-                                 f"Please report it at {config.ISSUES}")
-        self.results.announced |= {name for name, state in self.history.state.items() if name.endswith(")") and state == "failed"}   # said already, by its short name
+                self.results.say(f"couldn't check the full Swift Testing names in the result bundle ({type(error).__name__}). "
+                                 f"The result still counts, with the log's short names. Please report it at {config.ISSUES}")
+        # Already announced by short name.
+        self.results.announced |= {name for name, state in self.history.state.items() if name.endswith(")") and state == "failed"}
 
     def picture(self, test):
         """What is on the screen. Its path, if there is one."""
@@ -167,7 +188,7 @@ class Lane:
 
 
 def file_name(test):
-    """All that a test's name can have stays, or two tests may get one file: "Target.Class.test_A". The same in inject/runner/Suites.swift."""
+    """Keep enough of the name to avoid collisions. Match inject/runner/Suites.swift."""
     return re.sub(r"[^A-Za-z0-9_\u0080-\U0010FFFF]+", ".", test).strip(".")
 
 

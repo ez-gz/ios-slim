@@ -69,10 +69,16 @@ one() {
     echo "Round $round, $kind failed. See $log. Continuing."
   fi
   local reading
-  reading=$(cd "$here/.." && "$python" -c 'from ios_slim import machine; print(machine.line(machine.reading()))') || reading="machine reading unavailable"
+  reading=$(cd "$here/.." && "$python" -c 'from ios_slim import machine; print(machine.line(machine.reading()))') ||
+    reading="machine reading unavailable"
   printf '%s\t%s\t%s\t%s\n' "$kind" "$status" "$elapsed" "$reading" | tee -a "$out/runs.txt"
 }
-{ sw_vers; xcodebuild -version; sysctl -n machdep.cpu.brand_string hw.memsize; git -C "$here" rev-parse HEAD || true; } > "$out/mac.txt" 2>&1
+{
+  sw_vers
+  xcodebuild -version
+  sysctl -n machdep.cpu.brand_string hw.memsize
+  git -C "$here" rev-parse HEAD || true
+} > "$out/mac.txt" 2>&1
 failed=0
 if ! ios-slim test --lanes 1 "$@" > "$out/first.txt" 2>&1; then
   failed=1
@@ -89,7 +95,8 @@ for kind in unchanged still kit; do
   fi
   "$python" "$here/compare.py" "$out/stock" -- "$out/$kind" 2>&1 || true
 done | tee "$out/compare.txt"
-printf '\nLogs and detailed comparisons: %s\nMedian elapsed time is for passed invocations only, including any queue and build time.\n\n' "$out"
+printf '\nLogs and detailed comparisons: %s\nMedian elapsed time is for passed invocations only, including any queue and build time.\n\n' \
+  "$out"
 "$python" - "$out/runs.txt" <<'PY' | tee "$out/result.txt"
 import statistics, sys
 

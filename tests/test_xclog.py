@@ -68,12 +68,15 @@ class Logs(unittest.TestCase):
             self.assertEqual(log.errors, {'UI/Alpha/testOne': [path + ': wrong']})
 
     def test_the_last_words_of_a_swift_line_decide(self):
-        for line, name, state in (('◇ Test "status passed after 3 seconds" started.', 'status passed after 3 seconds', 'started'),
-                                  ('◇ Test "it is skipped: why" started.', 'it is skipped: why', 'started'),
-                                  ('✘ Test "says "hi" passed after 1 seconds" failed after 2.5 seconds with 1 issue.', 'says "hi" passed after 1 seconds', 'failed'),
-                                  ('✔ Test "a with 2 test cases" with 3 test cases passed after 1.2 seconds.', 'a with 2 test cases', 'passed'),
-                                  ('✘ Test buy(count:) with 3 test cases passed after 1.2 seconds with 1 known issue.', 'buy(count:)', 'passed'),
-                                  ('➜ Test "slow" skipped: "until "x" passed after 3 seconds"', 'slow', 'skipped')):
+        for line, name, state in (
+            ('◇ Test "status passed after 3 seconds" started.', 'status passed after 3 seconds', 'started'),
+            ('◇ Test "it is skipped: why" started.', 'it is skipped: why', 'started'),
+            ('✘ Test "says "hi" passed after 1 seconds" failed after 2.5 seconds with 1 issue.',
+             'says "hi" passed after 1 seconds', 'failed'),
+            ('✔ Test "a with 2 test cases" with 3 test cases passed after 1.2 seconds.', 'a with 2 test cases', 'passed'),
+            ('✘ Test buy(count:) with 3 test cases passed after 1.2 seconds with 1 known issue.', 'buy(count:)', 'passed'),
+            ('➜ Test "slow" skipped: "until "x" passed after 3 seconds"', 'slow', 'skipped'),
+        ):
             self.assertEqual(xclog.Log().read(line + '\n').state, {name: state})
 
     def test_xctest_states_errors_allowance_and_repeated_failure(self):
@@ -123,7 +126,8 @@ class Logs(unittest.TestCase):
         log, nodes = self.swift('all')
         log.exact(nodes)
         self.assertEqual(log.state, {
-            'DemoTests/libraryHasAsManyBooksAsAsked()': 'passed', 'DemoTests/Shelf/Inner/holds()': 'passed', 'DemoTests/Shelf/holds()': 'passed',
+            'DemoTests/libraryHasAsManyBooksAsAsked()': 'passed',
+            'DemoTests/Shelf/Inner/holds()': 'passed', 'DemoTests/Shelf/holds()': 'passed',
             'DemoTests/Shelf/breaks()': 'failed', 'DemoTests/Shelf/off()': 'skipped', 'DemoTests/Shelf/named(n:)': 'passed'})
         self.assertEqual(log.errors, {'DemoTests/Shelf/breaks()': ['LibraryTests.swift:12:27: Expectation failed: 1 == 2']})
         self.assertEqual(log.finished(), [])
@@ -146,9 +150,11 @@ class Logs(unittest.TestCase):
         self.assertEqual(log.rounds['DemoTests/Shelf/named(n:)'], [0, 4, 0])
 
     def test_the_result_bundle_hides_no_failure_and_leaves_xctest_alone(self):
-        case = lambda name, at, result: {'nodeType': 'Test Case', 'name': name, 'nodeIdentifier': at, 'result': result}
-        log = xclog.Log().read("Test Suite 'Unit.xctest' started at 1\nTest Case '-[Unit.Old testIt]' passed (1.0 seconds).\n◇ Test new() started.\n")
-        log.exact([{'nodeType': 'Unit test bundle', 'name': 'Unit', 'children': [case('testIt()', 'Old/testIt()', 'Passed'), case('new()', 'new()', 'Passed')]}])
+        log = xclog.Log().read("Test Suite 'Unit.xctest' started at 1\n"
+                               "Test Case '-[Unit.Old testIt]' passed (1.0 seconds).\n◇ Test new() started.\n")
+        cases = [dict(nodeType='Test Case', name=name, nodeIdentifier=at, result='Passed')
+                 for name, at in [('testIt()', 'Old/testIt()'), ('new()', 'new()')]]
+        log.exact([dict(nodeType='Unit test bundle', name='Unit', children=cases)])
         self.assertEqual(log.state, {'Unit/Old/testIt': 'passed', 'Unit/new()': 'failed'})
 
     def test_swift_testing_results_issues_skip_and_summary(self):
@@ -177,7 +183,8 @@ class Logs(unittest.TestCase):
         log = xclog.Log()
         for state in ('passed', 'failed', 'passed'):
             log.read(case('UI', 'Alpha', 'testOne', 'started') + '\n' + case('UI', 'Alpha', 'testOne', state, 1) + '\n')
-        log.read('◇ Test buy() started.\n✘ Test buy() failed after 0.5 seconds.\n◇ Test buy() started.\n✔ Test buy() passed after 0.5 seconds.\n')
+        log.read('◇ Test buy() started.\n✘ Test buy() failed after 0.5 seconds.\n'
+                 '◇ Test buy() started.\n✔ Test buy() passed after 0.5 seconds.\n')
         log.read(case('UI', 'Alpha', 'testTwo', 'started') + '\nRestarting after unexpected exit\n')
         log.read(case('UI', 'Alpha', 'testTwo', 'started') + '\n')
         log.cut()
@@ -190,7 +197,8 @@ class Logs(unittest.TestCase):
         self.assertEqual(log.finished(), ['Unit/Same/testOne', 'UI/Same/testOne'])
 
     def test_a_target_is_over_when_its_bundle_is(self):
-        log = xclog.Log().read("Test Suite 'A.xctest' started\nTest Suite 'A.xctest' passed\nTest Suite 'All tests' passed\n" + case('B', 'C', 'testTwo', 'passed', 1) + '\n')
+        empty = "Test Suite 'A.xctest' started\nTest Suite 'A.xctest' passed\nTest Suite 'All tests' passed\n"
+        log = xclog.Log().read(empty + case('B', 'C', 'testTwo', 'passed', 1) + '\n')
         self.assertEqual(log.state, {'B/C/testTwo': 'passed'})
         log.read("Test Suite 'A.xctest' started\n")
         log.cut()
@@ -226,14 +234,16 @@ class Logs(unittest.TestCase):
         log = xclog.Log().read('✔ Test buy() passed after 0.1 seconds.\n➜ Test buy() skipped.\n')
         self.assertEqual(log.state, {'buy()': 'passed'})
         rounds = [dict(nodeType='Test Plan Configuration', name=r, result=r) for r in ('Passed', 'Skipped')]
-        log.exact([dict(nodeType='Unit test bundle', name='Unit', children=[dict(nodeType='Test Case', name='buy()', nodeIdentifier='buy()', result='Skipped', children=rounds)])])
+        test = dict(nodeType='Test Case', name='buy()', nodeIdentifier='buy()', result='Skipped', children=rounds)
+        log.exact([dict(nodeType='Unit test bundle', name='Unit', children=[test])])
         self.assertEqual((log.state, log.rounds), ({'Unit/buy()': 'passed'}, {'Unit/buy()': [0, 2, 1]}))
 
     def test_an_end_without_a_name_counts_for_one_target_only(self):
         plan = SimpleNamespace(unit=['A', 'B'], ui=[], swift={'A', 'B'}, args=SimpleNamespace(tests=[]), bundle_count=len)
         end = "Test Suite 'Selected tests' passed.\n"
         log = xclog.Log().read(end + '✔ Test holds() passed after 0.1 seconds.\n')
-        log.exact([dict(nodeType='Unit test bundle', name='A', children=[dict(nodeType='Test Case', name='holds()', nodeIdentifier='S/holds()', result='Passed')])])
+        test = dict(nodeType='Test Case', name='holds()', nodeIdentifier='S/holds()', result='Passed')
+        log.exact([dict(nodeType='Unit test bundle', name='A', children=[test])])
         self.assertEqual(xclog.Totals([log]).missing(plan, [log]), ([], ['B']))
         log.read(end)
         self.assertEqual(xclog.Totals([log]).missing(plan, [log]), ([], []))
@@ -296,7 +306,8 @@ class Logs(unittest.TestCase):
         self.assertEqual(log.costs['taps'], (2, 0.25))
 
     def test_an_error_that_swift_draws_into_the_code_is_said_once(self):
-        text = "/A.swift:9:3: error: no member 'x'\n 8 | // error: old\n   |   `- error: no member 'x'\n10 | \n   | |- error: no member 'x'\n"
+        text = ("/A.swift:9:3: error: no member 'x'\n 8 | // error: old\n"
+                "   |   `- error: no member 'x'\n10 | \n   | |- error: no member 'x'\n")
         self.assertEqual(xclog.build_errors(text), ["/A.swift:9:3: error: no member 'x'"])
 
     def test_build_errors_deduplicated_first_seen_and_warnings_ignored(self):
@@ -308,4 +319,5 @@ class Logs(unittest.TestCase):
             '/tmp/A.swift:2: error: first',
             '/tmp/B.swift:9: error: second',
         ])
-        self.assertEqual(xclog.build_errors(text), ['/tmp/A.swift:2: error: first', 'fatal error: linker failed', '/tmp/B.swift:9: error: second'])
+        expected = ['/tmp/A.swift:2: error: first', 'fatal error: linker failed', '/tmp/B.swift:9: error: second']
+        self.assertEqual(xclog.build_errors(text), expected)

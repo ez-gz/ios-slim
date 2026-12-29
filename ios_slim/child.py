@@ -10,15 +10,16 @@ def start(command, **kw):
 
 
 def run(command, timeout=None, after=None, **kw):
-    """(exit code, output). Stopped with everything it started if we are, or after `timeout` seconds: subprocess.run would
-    kill only child.py itself. `after`: a list; they count from the time in it, once there is one."""
+    """Return (exit code, output). With `after`, the timeout starts when the caller appends a timestamp.
+    Terminate the whole group on timeout: subprocess.run would kill only child.py."""
     child = start(command, **kw)
     try:
         while after is not None and not after:
             with contextlib.suppress(subprocess.TimeoutExpired):
                 out, _ = child.communicate(timeout=1)
                 return child.returncode, out
-        out, _ = child.communicate(timeout=after[0] + timeout - time.monotonic() if after else timeout)
+        remaining = after[0] + timeout - time.monotonic() if after else timeout
+        out, _ = child.communicate(timeout=remaining)
         return child.returncode, out
     except BaseException as error:
         child.terminate()

@@ -121,7 +121,8 @@ class State(Sandbox):
 
     def test_command_errors_and_watch_without_a_terminal(self):
         for args, message in [(("test", "--json"), "--json shows the queue"), (("--json", "test"), "result.json"),
-                              (("doctr",), "ios-slim doctor"), (("status",), "`ios-slim` alone shows the queue, `ios-slim --help` the commands"),
+                              (("doctr",), "ios-slim doctor"),
+                              (("status",), "`ios-slim` alone shows the queue, `ios-slim --help` the commands"),
                               (("turn", "build", "xcodebuild"), "turn build -- xcodebuild")]:
             p = self.start(*CLI, *args, PYTHONPATH=str(ROOT))
             text, _ = p.communicate(timeout=60)
@@ -154,11 +155,14 @@ class Device(Sandbox):
         self.assertEqual(config.mac()["name"], "ios-slim-dev")
 
     def test_newest_iphone_on_the_newest_ios_that_has_it(self):
-        ios = lambda version, *names, ok=True: dict(isAvailable=ok, version=version, identifier="com.apple.CoreSimulator.SimRuntime.iOS-" + version.replace(".", "-"),
-                                                    supportedDeviceTypes=[dict(name=n) for n in names])
+        def ios(version, *names, ok=True):
+            identifier = "com.apple.CoreSimulator.SimRuntime.iOS-" + version.replace(".", "-")
+            return dict(isAvailable=ok, version=version, identifier=identifier, supportedDeviceTypes=[dict(name=n) for n in names])
         listed = dict(runtimes=[ios("26.10", "iPhone 9", "iPhone 16", "iPhone 17"), ios("26.2", "iPhone 17"), ios("18.0", "iPhone 8"),
                                 ios("27.0", "iPhone 17 Pro", "iPhone 18e", "iPhone 16"), ios("28.0", "iPhone 20", ok=False)])
-        said = lambda device: (lambda name, r: (name, r and r["version"]))(*queue.kind_of_simulator(listed, device))
+        def said(device):
+            name, runtime = queue.kind_of_simulator(listed, device)
+            return name, runtime["version"] if runtime else None
         self.assertEqual(said(None), ("iPhone 17", "26.10"))
         self.assertEqual(said("iPhone 16"), ("iPhone 16", "27.0"))
         self.assertEqual(said("iPhone 8"), ("iPhone 8", "18.0"))

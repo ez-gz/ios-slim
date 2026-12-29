@@ -26,18 +26,27 @@ def build(args, log):
     data = {"UI": dict(target, IsUITestBundle=True), "Unit": target}
     if mode == "no-ui":
         del data["UI"]
-    swift = {"swiftui": "UI", "quiet": "UI", "mixed": "Unit", "unshared": "Unit", "unshared-fail": "Unit", "unshared-error": "Unit", "unshared-cut": "Unit",
-             "absent": "Unit", "namesakes": "Unit", "swift": "Unit", "old-swift": "Unit", "late-result": "Unit", "german-mixed": "Unit"}.get(mode)
-    for swift in ["UI", "Unit"] if mode == "both" else [swift] if swift else []:
+    swift_targets = []
+    if mode in ("swiftui", "quiet", "both"):
+        swift_targets.append("UI")
+    if mode in ("both", "mixed", "unshared", "unshared-fail", "unshared-error", "unshared-cut",
+                "absent", "namesakes", "swift", "old-swift", "late-result", "german-mixed"):
+        swift_targets.append("Unit")
+    for swift in swift_targets:
         bundle = products / (swift + ".xctest")
         bundle.mkdir(exist_ok=True)
         (bundle / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": swift}))
-        (bundle / swift).write_bytes(b"@rpath/Testing.framework/Testing\0" if mode == "old-swift" else b"\xcf\xfa__DATA_CONST\0__swift5_tests\0")
+        header = b"@rpath/Testing.framework/Testing\0" if mode == "old-swift" else b"\xcf\xfa__DATA_CONST\0__swift5_tests\0"
+        (bundle / swift).write_bytes(header)
         data[swift] = dict(data[swift], TestBundlePath=f"__TESTROOT__/{swift}.xctest")
     if mode == "renamed":
         data["UI"] = dict(data["UI"], TestBundlePath="__TESTROOT__/Renamed.xctest")
     if mode == "configurations" or mode.startswith("german"):
-        data = {"TestConfigurations": [{"Name": name, "TestTargets": [dict(t, BlueprintName=n) for n, t in data.items()]} for name in ("English", "German")]}
+        configurations = []
+        for name in ("English", "German"):
+            targets = [dict(t, BlueprintName=n) for n, t in data.items()]
+            configurations.append({"Name": name, "TestTargets": targets})
+        data = {"TestConfigurations": configurations}
         german = data["TestConfigurations"][1]
         if mode == "german-skips":
             german["TestTargets"][0]["SkipTestIdentifiers"] = ["Alpha/testTwo()"]
@@ -130,7 +139,8 @@ def run(args, log):
         return 0
     if mode in ("empty", "empty-named"):   # the unit tests' target has none
         named = "Test Suite 'Unit.xctest' {}.\n" if mode == "empty-named" else ""
-        say(named.format("started at 1") + named.format("passed at 1") + "Test Suite 'All tests' passed.\n\t Executed 0 tests, with 0 failures\nTest Suite 'UI.xctest' started at 2")
+        say(named.format("started at 1") + named.format("passed at 1") + "Test Suite 'All tests' passed.\n"
+            "\t Executed 0 tests, with 0 failures\nTest Suite 'UI.xctest' started at 2")
     if mode in ("swift", "old-swift", "late-result"):
         say("Test Suite 'Selected tests' passed.\n◇ Suite Shelf started.\n◇ Test holds() started.")
         if mode == "old-swift":
@@ -154,15 +164,18 @@ def run(args, log):
         return 0
     if mode == "german-mixed":   # the Swift test runs in English only
         for tests in (1, 0):
-            say("Test Case '-[Unit.Sums testOne]' passed (0.1 seconds).\nTest Suite 'All tests' passed.\n" + "\u2714 Test holds() passed after 0.1 seconds.\n" * tests
+            say("Test Case '-[Unit.Sums testOne]' passed (0.1 seconds).\nTest Suite 'All tests' passed.\n"
+                + "\u2714 Test holds() passed after 0.1 seconds.\n" * tests
                 + f"\u2714 Test run with {tests} tests passed after 0.1 seconds.")
         return 0
     if mode == "unordered":
         say("ios-slim: can't change the order of tests")
     if mode == "both":
-        say("Test Suite 'All tests' passed.\n\u2714 Test buy() passed after 0.1 seconds.\n\u2714 Test run with 1 test passed after 0.1 seconds.")
+        say("Test Suite 'All tests' passed.\n\u2714 Test buy() passed after 0.1 seconds.\n"
+            "\u2714 Test run with 1 test passed after 0.1 seconds.")
     if mode == "mixed" and "Unit" in only:
-        say("Test Suite 'All tests' passed.\n\u2714 Test unit() passed after 0.1 seconds.\n\u2714 Test run with 1 test passed after 0.1 seconds.")
+        say("Test Suite 'All tests' passed.\n\u2714 Test unit() passed after 0.1 seconds.\n"
+            "\u2714 Test run with 1 test passed after 0.1 seconds.")
     classes = {"UI/Alpha": ["testOne", "testTwo"]}
     if mode == "late":   # the unit tests take a while, and only then is it said which classes there are
         classes.update({f"UI/More{i}": ["testOne"] for i in range(5)})
@@ -206,10 +219,15 @@ def run(args, log):
             if mode == "missing" and name == "UI/Beta":
                 continue  # claimed, but the lane never ran it
             for method in methods:
-                if mode == "partial" and method == "testThree" or method == "testTwo" and (mode.startswith("fewer") and i == 3 or mode == "skips-once" and i > 1
-                                                                                      or mode in ("german-less", "german-skips") and i > rounds / 2
-                                                                                      or mode == "german-disabled" and i > rounds / 2 + 1):
+                if mode == "partial" and method == "testThree":
                     continue
+                if method == "testTwo":
+                    if (mode.startswith("fewer") and i == 3) or (mode == "skips-once" and i > 1):
+                        continue
+                    if mode in ("german-less", "german-skips") and i > rounds / 2:
+                        continue
+                    if mode == "german-disabled" and i > rounds / 2 + 1:
+                        continue
                 case = "Test Case '-[%s %s]'" % (name.replace("/", "."), method)
                 say(case, "started.")
                 if mode == "lost" and method == "testOne":
@@ -240,17 +258,19 @@ def run(args, log):
                         say("Wait for app to idle")
                         os.utime(log.name, (time.time() - 25,) * 2)
                         yield
-                    if mode == "twice" or mode in ("stall", "asserted", "configurations") and not skip:
+                    if mode == "twice" or mode in ("stall", "stall-fail", "asserted", "configurations") and not skip:
                         if mode == "asserted":
                             say("/Sample.swift:9: error: -[UI.Alpha testTwo] : wrong total")
                         say("Wait for app to idle")
                         os.utime(log.name, (1, 1))
                         yield
                         raise AssertionError("runner did not stop the stall")
-                failed = method == "testTwo" and (mode == "fail" or mode == "repeat" and i == 2) or mode == "many" or mode == "endless"
+                second_fails = mode in ("fail", "stall-fail") or mode == "repeat" and i == 2
+                failed = method == "testTwo" and second_fails or mode in ("many", "endless")
                 if failed:
                     say(f"/Sample.swift:9: error: -[UI.Alpha {method}] : wrong total")
-                skipped = mode == "skips" or method == "testTwo" and (mode in ("skips-one", "skips-once") or mode == "german-disabled" and i > rounds / 2)
+                skip_second = mode in ("skips-one", "skips-once") or (mode == "german-disabled" and i > rounds / 2)
+                skipped = mode == "skips" or (method == "testTwo" and skip_second)
                 say(case, "failed" if failed else "skipped" if skipped else "passed", f"({i}.0 seconds).")
         say("Test Suite 'All tests' passed.")
         if i < rounds:

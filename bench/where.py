@@ -119,7 +119,7 @@ def main():
                 by_test[t.test].append(found)
     everything = [x for found, _, _ in by_run for x in found]
     if not everything:
-        raise SystemExit("no finished UI test with steps in it (lines like \"    t =     1.23s Tap ...\"). Parallel testing leaves them out")
+        raise SystemExit('no finished UI test with steps in it (lines like "    t =     1.23s Tap ..."). Parallel testing leaves them out')
     total = sum(x.seconds for x in everything) or 1
     print(f"{sum(map(len, by_test.values()))} UI tests, {total:.1f} s" + (f"; {lost} more never finished, left out" if lost else ""))
     print(f"{'':10}{'seconds':>9}{'share':>7}{'times':>7}{'median':>8}{'idle':>7}")
@@ -127,14 +127,20 @@ def main():
         some = [x.seconds for x in everything if x.kind == kind]
         idle = sum(x.idle for x in everything if x.kind == kind)
         if some:
-            print(f"{kind:10}{sum(some):9.1f}{100 * sum(some) / total:6.0f}%{len(some):7}{statistics.median(some):8.2f}" + (f"{idle:7.1f}" if idle else ""))
+            spent = sum(some)
+            print(f"{kind:10}{spent:9.1f}{100 * spent / total:6.0f}%{len(some):7}{statistics.median(some):8.2f}"
+                  + (f"{idle:7.1f}" if idle else ""))
     waits = [x for x in everything if x.kind == "waiting"]
     own = [x.seconds for x in waits if x.own]
     if own:
-        print(f"{len(own)} of {len(waits)} waits ended at XCTest's own first look, a second in: {sum(own):.1f} s, however soon the element was there")
+        print(f"{len(own)} of {len(waits)} waits ended at XCTest's own first look, a second in: "
+              f"{sum(own):.1f} s, however soon the element was there")
     if len(by_run) > 1:
         table("runs", by_run)
-    rows = [([x for found in some for x in found], len(some), name + f" (average of {len(some)})" * (len(some) > 1)) for name, some in by_test.items()]
+    rows = []
+    for name, attempts in by_test.items():
+        label = f"{name} (average of {len(attempts)})" if len(attempts) > 1 else name
+        rows.append(([x for attempt in attempts for x in attempt], len(attempts), label))
     table("slowest tests", sorted(rows, key=lambda r: -sum(x.seconds for x in r[0]) / r[1])[:a.top])
     for x in waits:
         by_element[x.text].append(x)

@@ -78,6 +78,11 @@ def doctor(installing=False):
             print("      " + install.move(path))
         if not blocked and not install.current():
             print("      the skill for agents is missing or old: ios-slim install")
+    check_load(c, home, check)
+    return 0 if fine else 1
+
+
+def check_load(c, home, check):
     r = machine.reading()
     stuck = machine.frozen(r)
     danger = stuck or machine.trouble(r)
@@ -90,7 +95,6 @@ def doctor(installing=False):
         print("      runs stopped to protect the Mac:" + ("" if stops else " none"))
         for line in stops:
             print("      " + line)
-    return 0 if fine else 1
 
 
 def check_xcode(c, home, check):
@@ -109,8 +113,13 @@ def check_xcode(c, home, check):
             if c["devices"]:
                 ios = {r["identifier"]: r["name"] for r in listed.get("runtimes", [])
                        if r["isAvailable"] and ".iOS-" in r["identifier"]}
-                available = {d["udid"]: f"{d['name']} on {ios[key]}" for key, group in listed["devices"].items()
-                             if key in ios for d in group if d.get("isAvailable", True)}
+                available = {}
+                for key, group in listed["devices"].items():
+                    if key not in ios:
+                        continue
+                    for device in group:
+                        if device.get("isAvailable", True):
+                            available[device["udid"]] = f"{device['name']} on {ios[key]}"
                 missing = [u for u in c["devices"] if u not in available]
                 check(not missing, ", ".join(available.get(u, f"missing {u}") for u in c["devices"]),
                       f'check "devices" in {config.HOME}/config.json against `xcrun simctl list devices available`')
@@ -145,6 +154,22 @@ def show_queue(argv):
     return 0
 
 
+def run_command(p, args, turn):
+    if turn:
+        p.add_argument("name", metavar="NAME", help="commands with the same name take turns")
+    p.add_argument("command", metavar="COMMAND", nargs=argparse.REMAINDER, help="the command and its arguments, after --")
+    a = p.parse_args(args)
+    at = 1 if turn else 0
+    if args[at:at + 1] != ["--"] or not args[at + 1:]:
+        tool = args[1] if len(args) > 1 and args[1] != "--" else "COMMAND"
+        example = f"turn {a.name} -- {tool}" if turn else "run -- COMMAND"
+        raise queue.Refused(f'the command goes after "--": ios-slim {example}')
+    command = args[at + 1:]
+    if not shutil.which(command[0]):
+        raise queue.Refused(f"can't run {command[0]}: not found or not executable")
+    return queue.turn(a.name, command, say=say) if turn else run(command)
+
+
 def dispatch(argv):
     before = argv[:argv.index("--")] if "--" in argv else argv
     if "--json" in before and any(not word.startswith("-") for word in argv):
@@ -169,19 +194,7 @@ def dispatch(argv):
     usage, text = commands[name]
     p = argparse.ArgumentParser(prog=f"ios-slim {name}", usage=f"ios-slim {usage}", description=text, allow_abbrev=False)
     if name in ("turn", "run"):
-        if name == "turn":
-            p.add_argument("name", metavar="NAME", help="commands with the same name take turns")
-        p.add_argument("command", metavar="COMMAND", nargs=argparse.REMAINDER, help="the command and its arguments, after --")
-        a = p.parse_args(args)
-        at = 1 if name == "turn" else 0
-        if args[at:at + 1] != ["--"] or not args[at + 1:]:
-            tool = args[1] if len(args) > 1 and args[1] != "--" else "COMMAND"
-            example = f"turn {a.name} -- {tool}" if at else "run -- COMMAND"
-            raise queue.Refused(f'the command goes after "--": ios-slim {example}')
-        command = args[at + 1:]
-        if not shutil.which(command[0]):
-            raise queue.Refused(f"can't run {command[0]}: not found or not executable")
-        return queue.turn(a.name, command, say=say) if name == "turn" else run(command)
+        return run_command(p, args, turn=name == "turn")
     if name == "off":
         p.add_argument("--later", action="store_true", help=argparse.SUPPRESS)
         if p.parse_args(args).later:

@@ -1,13 +1,8 @@
 """Who gets which simulator. Pure: no clock, no processes, no files. queue.py feeds it and saves the result.
 
-A lane is one simulator. A job wants between 1 and `want` lanes. Rules, in order:
-  1. A job with no lane comes before a job that wants another one.
-  2. Between jobs, the session that has used the least lane time lately goes first (it halves every hour), then who came first.
-  3. No free lane and somebody has none: the session holding the most gives one back at the end of its current class, but
-     never its last. Nothing is killed for fairness.
-  4. A new lane opens only while the Mac has room, one at a time.
-  5. No more than `cap` lanes are busy. When it drops, the job holding the most gives them back one by one. Short of memory
-     it is 1: this is what keeps the Mac alive; everything else is about speed.
+First lanes before extras, then least recent lane time (halved hourly), then arrival order.
+The session holding most yields between classes, never its last lane. Nothing is killed for fairness.
+Open one lane at a time while there is room. A falling cap reclaims lanes one by one; low memory caps use at one.
 """
 HALF_LIFE = 3600.0
 
@@ -125,12 +120,14 @@ def ask_back(state, cap):
     for n in coming[needed:]:   # who waited for it has gone: a class that hasn't ended yet needn't give its lane up
         lanes[n]["yielding"] = False
     for _ in range(needed - len(coming)):
-        left = {j: [n for n in held[j] if not lanes[n]["yielding"]] for j in jobs}
+        left, by_session = {}, {}
+        for j in jobs:
+            left[j] = [n for n in held[j] if not lanes[n]["yielding"]]
         donors = [j for j in jobs if len(left[j]) > 1]
         if not donors:
             return
-        by_session = {}
-        for j in jobs:
-            by_session[jobs[j]["session"]] = by_session.get(jobs[j]["session"], 0) + len(left[j])
+        for j, job in jobs.items():
+            session = job["session"]
+            by_session[session] = by_session.get(session, 0) + len(left[j])
         most = max(donors, key=lambda j: (by_session[jobs[j]["session"]], len(left[j]), int(j)))
         lanes[left[most][-1]]["yielding"] = True

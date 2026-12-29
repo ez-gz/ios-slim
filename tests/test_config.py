@@ -29,7 +29,8 @@ class Settings(Sandbox):
 
     def test_bad_project_setting_names_the_problem(self):
         for key, value in [("scheme", 1), ("stall", "5"), ("compileCache", 1), ("build", "-quiet"),
-                           ("animations", "yes"), ("share", "test"), ("lane", {"start": "true"}), ("lane", {"up": 1}), ("lane", {"idle": -1}), ("lane", {"idle": "60"}), ("schemes", [])]:
+                           ("animations", "yes"), ("share", "test"), ("lane", {"start": "true"}), ("lane", {"up": 1}),
+                           ("lane", {"idle": -1}), ("lane", {"idle": "60"}), ("schemes", [])]:
             with self.subTest(key=key):
                 (self.project / config.FILE).write_text(json.dumps({key: value}))
                 with self.assertRaisesRegex(SystemExit, f"ios-slim: .*\\b{key}\\b"):

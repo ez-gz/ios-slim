@@ -20,7 +20,8 @@ class TestPlan(Command):
         self.assertEqual(call["data"], plistlib.loads(original.read_bytes()))
 
     def test_a_stock_run_adds_nothing_to_a_bare_target(self):
-        for given, target in (({}, {}), ({"PORT": "1"}, {k: {"PORT": "1"} for k in ("EnvironmentVariables", "UITargetAppEnvironmentVariables", "TestingEnvironmentVariables")})):
+        keys = ("EnvironmentVariables", "UITargetAppEnvironmentVariables", "TestingEnvironmentVariables")
+        for given, target in (({}, {}), ({"PORT": "1"}, {k: {"PORT": "1"} for k in keys})):
             run = {"UI": {"IsUITestBundle": True}}
             xctestrun.prepare(run, None, {"without": ["all"]}, {}, given)
             self.assertEqual(run, {"UI": {"IsUITestBundle": True, **target}})

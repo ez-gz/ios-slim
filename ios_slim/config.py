@@ -34,7 +34,7 @@ PROJECT = {
     "keep": [],             # services or groups of them to leave on (`ios-slim slim --list`)
     "animations": "on",     # "off": UIKit's animations are off in the app under test
     "without": [],          # waits, taps, scroll, session, speed, slim; all leaves out the libraries
-    "silence": 30,          # seconds without a word until a UI test is stuck, two thirds of it if its app isn't idle; raise it on a slow Mac
+    "silence": 30,          # silent seconds before a UI test stalls; two thirds while waiting for idle. Raise on a slow Mac
     "allowance": 180,       # seconds a test may take that doesn't set its own `executionTimeAllowance`
     "timeout": 2100,        # seconds all the tests may take
     # rarely needed
@@ -45,9 +45,9 @@ PROJECT = {
 
 
 def explain(error):
-    if isinstance(error, RuntimeError) or isinstance(error, SystemExit) and isinstance(error.code, str):
+    if isinstance(error, RuntimeError) or (isinstance(error, SystemExit) and isinstance(error.code, str)):
         return str(error).removeprefix("ios-slim: ")
-    if isinstance(error, PermissionError) or isinstance(error, OSError) and "Operation not permitted" in str(error):
+    if isinstance(error, PermissionError) or (isinstance(error, OSError) and "Operation not permitted" in str(error)):
         return (f"can't write {error.filename or HOME}: this shell is sandboxed. Run the same command outside the sandbox "
                 "(ask the user if you must).\nDon't set IOS_SLIM_HOME to get around this: a second queue would use "
                 "simulators that others are testing on.")
@@ -103,9 +103,11 @@ def _over(defaults, path):
 
 
 def _check(path, key, value, default):
-    kind = int if key == "lanes" else str if default is None else type(default)
+    kind = str if default is None else type(default)
+    if key == "lanes":
+        kind = int
     words = {int: "a number, 0 or more", str: "text", bool: "true or false", list: "a list of texts", dict: "an object"}
-    fine = value is None and default is None or type(value) is kind
+    fine = (value is None and default is None) or type(value) is kind
     if fine and kind is int and value is not None:
         fine = value >= 0
     if fine and kind is list:
@@ -202,6 +204,19 @@ def schemes(root, which):
     return (listed.get("workspace") or listed["project"])["schemes"]
 
 
+def project_candidates(root):
+    folders = (entry for entry in os.scandir(root) if entry.is_dir() and entry.name != "Pods")
+    below = [e.path for e in folders if not e.name.startswith(".") and not e.name.endswith((".xcodeproj", ".xcworkspace"))]
+    found = []
+    for folder in [root] + sorted(below):
+        names = sorted(n for n in os.listdir(folder) if n.endswith((".xcworkspace", ".xcodeproj")) and n != "Pods.xcodeproj")
+        workspaces = [n for n in names if n.endswith(".xcworkspace")]
+        found.extend(os.path.join(folder, n) for n in (workspaces or names))
+        if found and os.path.dirname(found[0]) == root:
+            break   # prefer the root's own project
+    return found
+
+
 def find_xcode(root, c):
     """Fills in the project and the scheme when there is only one it can be."""
     file = os.path.join(root, FILE)
@@ -211,15 +226,7 @@ def find_xcode(root, c):
         return f"{action} {file}: " + json.dumps({key: value})
 
     if not c["project"] and not c["workspace"]:
-        found = []
-        below = sorted(e.path for e in os.scandir(root) if e.is_dir() and e.name != "Pods"
-                       and not e.name.startswith(".") and not e.name.endswith((".xcodeproj", ".xcworkspace")))
-        for folder in [root] + below:
-            if found and os.path.dirname(found[0]) == root:   # the root's own comes before any in a subfolder
-                break
-            names = sorted(n for n in os.listdir(folder) if n.endswith((".xcworkspace", ".xcodeproj")) and n != "Pods.xcodeproj")
-            spaces = [n for n in names if n.endswith(".xcworkspace")]
-            found += [os.path.join(folder, n) for n in (spaces or names)]
+        found = project_candidates(root)
         if not found:
             missing = f"ios-slim: no .xcodeproj or .xcworkspace in {root} or one level below. "
             folders = deeper(root)
@@ -238,17 +245,18 @@ def find_xcode(root, c):
         c[keys.pop()] = paths[0]
     which = ["-workspace", c["workspace"]] if c["workspace"] else ["-project", c["project"]]
     if not c["scheme"]:
-        found = schemes(root, which)
+        choices = schemes(root, which)
         name = os.path.splitext(os.path.basename(which[1]))[0]
-        if len(found) > 1 and name in found:
-            found = [name]
-        elif len(found) > 1:
+        if len(choices) > 1 and name in choices:
+            choices = [name]
+        elif len(choices) > 1:
             pods = os.path.join(root, os.path.dirname(which[1]), "Pods", "Target Support Files")
-            found = [s for s in found if s != "Pods" and not s.startswith("Pods-") and not s.endswith(("-Package", " (Package)"))
-                     and not os.path.isdir(os.path.join(pods, s))] or found
-        if not found:
+            dependencies = ("-Package", " (Package)")
+            candidates = (s for s in choices if s != "Pods" and not s.startswith("Pods-") and not s.endswith(dependencies))
+            choices = [s for s in candidates if not os.path.isdir(os.path.join(pods, s))] or choices
+        if not choices:
             raise SystemExit("ios-slim: no schemes. Share a scheme in Xcode and run `ios-slim test` again")
-        if len(found) != 1:
-            raise SystemExit(f'ios-slim: which scheme? {", ".join(found)}. ' + suggest("scheme"))
-        c["scheme"] = found[0]
+        if len(choices) != 1:
+            raise SystemExit(f'ios-slim: which scheme? {", ".join(choices)}. ' + suggest("scheme"))
+        c["scheme"] = choices[0]
     return which

@@ -24,7 +24,8 @@ class Guards(Sandbox):
         machine.log_hang("an old note", [])
         for idle, free, code, why in [(8, 20, 0, "would open"), (7, 20, 0, "need 8%"), (8, 19, 0, "need 20%"),
                                       (8, 9, 1, "need 10%")]:
-            with self.subTest(idle=idle, free=free), patch.object(machine, "reading", return_value=self.reading(cpu_idle=idle, mem_free=free)), \
+            reading = self.reading(cpu_idle=idle, mem_free=free)
+            with self.subTest(idle=idle, free=free), patch.object(machine, "reading", return_value=reading), \
                     patch.object(build, "libraries", return_value=None), redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(cli.doctor(), code)
                 text = out.getvalue()
@@ -49,7 +50,8 @@ class Guards(Sandbox):
     @patch.object(machine, "sysctl_int", {"hw.optional.arm64": 1}.get)
     def test_missing_xcode_and_unwritable_folder_have_fixes(self):
         with patch.object(machine, "reading", return_value=self.reading()), \
-                patch("ios_slim.config.scratch", side_effect=PermissionError(13, "denied", "scratch")), redirect_stdout(io.StringIO()) as out:
+                patch("ios_slim.config.scratch", side_effect=PermissionError(13, "denied", "scratch")), \
+                redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.doctor(), 1)
         self.assertIn("ask the user to run: sudo xcode-select", out.getvalue())
         self.assertIn("this shell is sandboxed", out.getvalue())
@@ -95,7 +97,8 @@ class Guards(Sandbox):
     @patch("os.getppid", return_value=123)
     def test_a_full_disk_does_not_disarm_the_guard(self, parent):
         with patch.object(machine, "Meter") as meter, patch.object(machine, "ended", return_value=False), patch("os.kill") as kill, \
-                patch.object(machine, "HANGS", str(self.base / "nowhere/hangs.jsonl")), patch("os._exit", side_effect=SystemExit), redirect_stdout(io.StringIO()) as out:
+                patch.object(machine, "HANGS", str(self.base / "nowhere/hangs.jsonl")), \
+                patch("os._exit", side_effect=SystemExit), redirect_stdout(io.StringIO()) as out:
             meter.return_value.read.return_value = self.reading(pressure=machine.CRITICAL)
             with self.assertRaises(SystemExit):
                 machine.main(["--watch", "123"])
@@ -164,6 +167,7 @@ class Guards(Sandbox):
             self.assertIn("% idle, memory ", machine.line(machine.reading()))
 
     def test_a_stuck_probe_does_not_keep_the_reader_waiting(self):
-        code = "import os, time; from ios_slim import machine; machine.Canary(lambda _: time.sleep(20)); print('read', flush=True); os._exit(0)"
+        code = ("import os, time; from ios_slim import machine; machine.Canary(lambda _: time.sleep(20)); "
+                "print('read', flush=True); os._exit(0)")
         out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60)
         self.assertEqual(out.stdout, "read\n", out.stderr)

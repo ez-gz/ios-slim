@@ -22,7 +22,8 @@ class TestBackend(Command):
     def test_a_failed_lane_up_names_its_log(self):
         self.settings(lane={"up": "echo first; echo no database; exit 7"})
         out = self.ends(self.launch("pass", "UI"), 2, self.THREE)
-        path, = set(re.findall(r"lane\.up failed \(exit code 7\): first\nno database\nAll of it: (\.ios-slim/runs/\S+/lane-1\.env\.log)\n", out))
+        failure = r"lane\.up failed \(exit code 7\): first\nno database\nAll of it: (\.ios-slim/runs/\S+/lane-1\.env\.log)\n"
+        path, = set(re.findall(failure, out))
         self.assertEqual((self.project / path).read_text(), "first\nno database\n")
 
     def test_a_request_that_the_test_did_not_wait_for_counts(self):
@@ -50,7 +51,8 @@ class TestBackend(Command):
 
     def test_a_lane_up_that_takes_too_long_is_named_too(self):
         hook = {"up": "echo waiting; /bin/sleep 30"}
-        with patch.object(backend, "SETUP", 3), self.assertRaisesRegex(RuntimeError, r"lane\.up failed \(it took longer than 3 s\): waiting\nAll of it: lane-1\.env\.log"):
+        timeout = r"lane\.up failed \(it took longer than 3 s\): waiting\nAll of it: lane-1\.env\.log"
+        with patch.object(backend, "SETUP", 3), self.assertRaisesRegex(RuntimeError, timeout):
             backend.up(str(self.project), str(self.project), hook, {"IOS_SLIM_LANE": "1"})
 
 

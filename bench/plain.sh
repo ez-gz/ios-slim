@@ -35,7 +35,8 @@ one() {   # its kind, and the round
     ios-slim-2) ../../bin/ios-slim test --animations off --lanes 2 ;;
   esac > "$log" 2>&1
   code=$?
-  printf '%s\t%s\t%s s\texit %s\tload %s\n' "$1" "$2" $((SECONDS - start)) "$code" "$(sysctl -n vm.loadavg | cut -d' ' -f2)" | tee -a "$out/runs.txt"
+  printf '%s\t%s\t%s s\texit %s\tload %s\n' "$1" "$2" $((SECONDS - start)) "$code" \
+    "$(sysctl -n vm.loadavg | cut -d' ' -f2)" | tee -a "$out/runs.txt"
 }
 
 xcrun simctl bootstatus "$plain" -b > /dev/null

@@ -5,7 +5,8 @@ from pathlib import Path
 from ios_slim import cli, config, install, xctestrun
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGES = {p: p.read_text() for p in [*ROOT.glob("*.md"), *ROOT.glob("docs/*.md"), *ROOT.glob("skills/*/*.md"), *ROOT.glob("examples/*/*.md")]}
+PAGE_PATTERNS = ("*.md", "docs/*.md", "inject/*.md", "skills/*/*.md", "examples/*/*.md")
+PAGES = {p: p.read_text() for pattern in PAGE_PATTERNS for p in ROOT.glob(pattern)}
 
 
 def anchors(text):
@@ -16,7 +17,9 @@ def anchors(text):
 
 class TestDocs(unittest.TestCase):
     def each(self, pattern, wrong):
-        bad = [f"{page.relative_to(ROOT)}: {found}" for page, text in PAGES.items() for found in re.findall(pattern, text) if wrong(page, found)]
+        bad = []
+        for page, text in PAGES.items():
+            bad.extend(f"{page.relative_to(ROOT)}: {found}" for found in re.findall(pattern, text) if wrong(page, found))
         self.assertFalse(bad, "\n".join(bad))
 
     def test_links_lead_somewhere(self):
@@ -27,14 +30,15 @@ class TestDocs(unittest.TestCase):
         self.each(r"\]\((?!https?:)([^)\s]+)\)", broken)
 
     def test_files_named_are_there(self):
-        self.each(r"`((?:ios-slim|ios_slim|inject|kit|bench|tests|examples|docs|skills)/[\w./-]+\.\w+)`", lambda _, path: not (ROOT / path).exists())
+        files = r"`((?:ios-slim|ios_slim|inject|kit|bench|tests|examples|docs|skills)/[\w./-]+\.\w+)`"
+        self.each(files, lambda _, path: not (ROOT / path).exists())
 
     def test_commands_exist(self):
         self.each(r"`(?:[\w./~]*/)?ios-slim ([a-z]+)", lambda _, name: name not in {c.split()[0] for c in cli.COMMANDS})
 
     def test_install_and_the_guide_give_a_project_the_same_line(self):
         line, = re.findall(r"^If this Mac has `ios-slim`.*$", PAGES[ROOT / "docs/setup.md"], re.M)
-        self.assertIn(f'"{line}"', Path(install.__file__).read_text())
+        self.assertEqual(line, install.GUIDANCE)
 
     def test_parts_exist(self):
         self.each(r"--without ([a-z,]+)", lambda _, parts: not set(parts.split(",")) <= {*xctestrun.PARTS, "all"})
