@@ -22,8 +22,9 @@ side is the fourth bar: animations are off, and the app resets itself instead of
   needs a `waitForExistence`.
 
 On one simulator that is 1.7 times as fast as Xcode with nothing changed, and 6 times with both changes. On [GitHub's
-Macs](docs/evidence.md#another-mac-githubs), with their 3 cores, it is 1.2 and 2.6 times. It is one small SwiftUI app, though: tests that wait little
-gain less, and nobody has timed UIKit, React Native or Flutter. [How it was measured, and what is not proven](docs/evidence.md).
+Macs](docs/evidence.md#another-mac-githubs), with their 3 cores, it is 1.2 and 2.6 times. [The same app made with
+UIKit](docs/evidence.md#the-same-app-in-uikit) gains 1.3 and 5.6 times. It is one small app, though: tests that wait little gain less, and nobody has
+timed React Native or Flutter. [How it was measured, and what is not proven](docs/evidence.md).
 
 ## Set it up
 
