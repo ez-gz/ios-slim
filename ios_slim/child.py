@@ -73,6 +73,8 @@ def main():
     while child.poll() is None:
         if any(e.ident == parent for e in events.control(None, 1, 5)):
             stop(); sys.exit(1)
+    if child.returncode < 0:   # what it had started goes on, on a simulator that the queue is about to lend again
+        stop()
     sys.exit(child.returncode if child.returncode >= 0 else 128 - child.returncode)
 
 

@@ -104,7 +104,6 @@ def finish(state, now, job_id):
         for n in core.lanes_of(state, job_id):
             hand_back(state, now, n)
         core.leave(state, now, job_id)
-        state["ended"] = now
 
 
 def hand_back(state, now, n, broken=False):
@@ -124,6 +123,7 @@ def hand_back(state, now, n, broken=False):
         with contextlib.suppress(OSError):
             os.remove(f"{job['yield_dir']}/yield-{n}")
     core.give_back(state, now, n, broken)
+    state["ended"] = now   # not when somebody stops waiting: that would put off the first simulator of the others
 
 
 def tell_yields(state):
@@ -235,7 +235,7 @@ def discard(one, n):
         lanes = state["lanes"]
         held = held_elsewhere(lanes, n, one["udid"])
         last = lanes.get(n, {}).get("udid") == one["udid"]
-    if held or not one.get("isAvailable", True):
+    if held or one["udid"] in config.mac()["devices"] or not one.get("isAvailable", True):
         return
     if last or one.get("state") == "Shutdown":
         with contextlib.suppress(subprocess.SubprocessError):

@@ -74,6 +74,17 @@ class Parts(Sandbox):
         self.assertFalse(request.exists())
 
     @mac
+    def test_a_new_up_waits_for_a_down_that_has_begun(self):
+        self.tool("git", "exit 1")
+        os.environ["PATH"] += ":/bin:/usr/bin"
+        order = self.project / "order"
+        lane = {"idle": 0, "down": "echo down > order; sleep 1; echo stopped >> order", "up": "echo up >> order"}
+        backend.down_when_idle(str(self.project), "2", "id", lane)
+        until(order.exists)
+        backend.up(str(self.project), str(self.project), lane, {"IOS_SLIM_LANE": "2"})
+        self.assertEqual(order.read_text().split(), ["down", "stopped", "up"])
+
+    @mac
     def test_a_use_is_on_record_until_lane_down_runs(self):
         self.tool("git", "exit 1")
         os.environ["PATH"] += ":/bin:/usr/bin"
