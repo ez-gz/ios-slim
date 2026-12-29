@@ -1,0 +1,47 @@
+# good: 0.2 s after a tap the next button is pushed 240 points down; expected: nothing
+diff --git a/examples/Demo/App/Views.swift b/examples/Demo/App/Views.swift
+--- a/examples/Demo/App/Views.swift
++++ b/examples/Demo/App/Views.swift
+@@ -103,10 +103,28 @@ struct SettingsView: View {
+         NavigationStack {
+             Form {
+                 Toggle("Show authors", isOn: $store.showsAuthors).accessibilityIdentifier("showAuthors")
+-                NavigationLink("About") { Text("Demo 1.0").accessibilityIdentifier("version").navigationTitle("About") }
++                NavigationLink("About") { AboutView() }
+                     .accessibilityIdentifier("about")
+             }
+             .navigationTitle("Settings")
+         }
+     }
+ }
++
++private struct AboutView: View {
++    @State private var isOpen = false
++    @State private var isDone = false
++
++    var body: some View {
++        VStack(spacing: 40) {
++            Text("Demo 1.0").accessibilityIdentifier("version")
++            Button("Details") { Task { try? await Task.sleep(for: .seconds(0.2)); isOpen = true } }
++            if isOpen { Text("The details").frame(height: 200) }
++            Button("Finish") { isDone = true }
++            if isDone { Text("Finished") }
++            Spacer()
++        }
++        .frame(maxWidth: .infinity)
++        .navigationTitle("About")
++    }
++}
+diff --git a/examples/Demo/UITests/BooksUITests.swift b/examples/Demo/UITests/BooksUITests.swift
+--- a/examples/Demo/UITests/BooksUITests.swift
++++ b/examples/Demo/UITests/BooksUITests.swift
+@@ -131,6 +131,9 @@ final class SettingsUITests: XCTestCase {
+         XCTAssertTrue(app.buttons["about"].waitForExistence(timeout: 5))
+         app.buttons["about"].tap()
+         XCTAssertTrue(app.staticTexts["version"].waitForExistence(timeout: 5))
++        app.buttons["Details"].tap()
++        app.buttons["Finish"].tap()
++        XCTAssertTrue(app.staticTexts["Finished"].waitForExistence(timeout: 5))
+     }
+ 
+     func testHideAuthors() {

@@ -1,0 +1,28 @@
+# the list keeps the books it began with; expected: fails AddUITests/testAddABook BookUITests/testRemove
+diff --git a/examples/Demo/App/Views.swift b/examples/Demo/App/Views.swift
+--- a/examples/Demo/App/Views.swift
++++ b/examples/Demo/App/Views.swift
+@@ -4,9 +4,10 @@
+     @Environment(Store.self) private var store
+     @State private var search = ""
+     @State private var isAdding = false
++    @State private var rows: [Book] = []
+ 
+     private var shown: [Book] {
+-        search.isEmpty ? store.books : store.books.filter { $0.title.localizedCaseInsensitiveContains(search) }
++        search.isEmpty ? rows : rows.filter { $0.title.localizedCaseInsensitiveContains(search) }
+     }
+ 
+     var body: some View {
+@@ -38,7 +39,10 @@
+             .navigationDestination(for: Int.self) { BookView(id: $0) }
+             .toolbar { Button("Add", systemImage: "plus") { isAdding = true }.accessibilityIdentifier("add") }
+             .sheet(isPresented: $isAdding) { AddView() }
+-            .task { await store.load() }
++            .task {
++                await store.load()
++                if rows.isEmpty { rows = store.books }
++            }
+         }
+     }
+ }

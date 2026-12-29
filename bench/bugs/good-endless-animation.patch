@@ -1,0 +1,48 @@
+# good: a picture in a corner never stops moving; expected: nothing
+diff --git a/examples/Demo/App/Views.swift b/examples/Demo/App/Views.swift
+--- a/examples/Demo/App/Views.swift
++++ b/examples/Demo/App/Views.swift
+@@ -103,10 +103,30 @@
+         NavigationStack {
+             Form {
+                 Toggle("Show authors", isOn: $store.showsAuthors).accessibilityIdentifier("showAuthors")
+-                NavigationLink("About") { Text("Demo 1.0").accessibilityIdentifier("version").navigationTitle("About") }
++                NavigationLink("About") { AboutView() }
+                     .accessibilityIdentifier("about")
+             }
+             .navigationTitle("Settings")
+         }
+     }
+ }
++
++private struct AboutView: View {
++    @State private var isRaised = false
++    @State private var isNewest = false
++
++    var body: some View {
++        VStack {
++            Image(systemName: "book").offset(y: isRaised ? 20 : 0)
++                .animation(.linear(duration: 0.6).repeatForever(), value: isRaised)
++                .onAppear { isRaised = true }
++                .frame(maxWidth: .infinity, alignment: .leading)
++            Spacer()
++            Text("Demo 1.0").accessibilityIdentifier("version")
++            Spacer()
++            if isNewest { Text("Up to date") } else { Button("Check for updates") { isNewest = true } }
++        }
++        .padding()
++        .navigationTitle("About")
++    }
++}
+diff --git a/examples/Demo/UITests/BooksUITests.swift b/examples/Demo/UITests/BooksUITests.swift
+--- a/examples/Demo/UITests/BooksUITests.swift
++++ b/examples/Demo/UITests/BooksUITests.swift
+@@ -131,6 +131,8 @@
+         XCTAssertTrue(app.buttons["about"].waitForExistence(timeout: 5))
+         app.buttons["about"].tap()
+         XCTAssertTrue(app.staticTexts["version"].waitForExistence(timeout: 5))
++        app.buttons["Check for updates"].tap()
++        XCTAssertTrue(app.staticTexts["Up to date"].waitForExistence(timeout: 5))
+     }
+ 
+     func testHideAuthors() {

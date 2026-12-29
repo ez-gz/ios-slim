@@ -1,5 +1,5 @@
 """The measuring tools, on small made-up logs: what they add up, and that the examples in their docstrings are what they print."""
-import ast, itertools, os, shutil, statistics, subprocess, sys, tempfile, unittest
+import ast, itertools, os, re, shutil, statistics, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -204,6 +204,27 @@ run.mkdir(parents=True)
             self.assertIn("stock against still\nbefore: 1 run, after: 1 run, 1 tests passed in all of them", out.stdout)
             self.assertIn("| unchanged | 0 | 1 | - |", out.stdout)
             self.assertTrue(out.stdout.splitlines()[-1].startswith("| kit | 1 | 0 |"), out.stdout)
+
+
+class Bugs(unittest.TestCase):
+    def test_every_patch_fits_the_demo_and_says_what_should_fail(self):
+        tests = set()
+        for part in re.split(r"^final class ", (Path(ROOT) / "examples/Demo/UITests/BooksUITests.swift").read_text(), flags=re.M)[1:]:
+            tests.update(f"{part.split(':')[0]}/{name}" for name in re.findall(r"func (test\w+)", part))
+        patches = sorted((Path(ROOT) / "bench/bugs").glob("*.patch"))
+        self.assertTrue(patches)
+        for path in patches:
+            with self.subTest(path.stem):
+                first, _, diff = path.read_text().partition("\n")
+                line = re.fullmatch(r"# .+; expected: (?:nothing|fails ((?:\w+/test\w+ ?)+))", first)
+                self.assertTrue(line, first)
+                expected = (line[1] or "").split()
+                self.assertEqual(expected, sorted(tests.intersection(expected)))   # bugs.sh compares them in this order
+                self.assertTrue(diff.startswith("diff --git a/examples/Demo/App/"))
+                if expected:
+                    self.assertNotIn("UITests.swift", diff, "a bug may change no test")
+                out = subprocess.run(["git", "apply", "--check", str(path)], cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(out.returncode, 0, out.stderr)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,12 @@
+# an invisible layer stays over the settings and takes every tap; expected: fails SettingsUITests/testAbout SettingsUITests/testHideAuthors
+diff --git a/examples/Demo/App/Views.swift b/examples/Demo/App/Views.swift
+--- a/examples/Demo/App/Views.swift
++++ b/examples/Demo/App/Views.swift
+@@ -106,6 +106,7 @@
+                 NavigationLink("About") { Text("Demo 1.0").accessibilityIdentifier("version").navigationTitle("About") }
+                     .accessibilityIdentifier("about")
+             }
++            .overlay { Color.clear.contentShape(Rectangle()).onTapGesture {} }
+             .navigationTitle("Settings")
+         }
+     }

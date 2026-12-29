@@ -16,6 +16,8 @@ side is the fourth bar: animations are off, and the app resets itself instead of
   the app. They cut the waiting that XCTest does between two steps.
 - **For the fourth,** put `{"animations": "off"}` into `.ios-slim.json` and [one file](kit/SlimReset.swift) into your app, and write a function that
   clears what the app remembers. What that misses leaks into the next test. In a release build the file does nothing.
+- **It still finds the bugs.** Of [11 planted in the demo](docs/evidence.md#does-it-find-the-same-bugs), it found 10 and Xcode 11. The other is a
+  button whose first tap does nothing: ios-slim taps again, and its report says so.
 - **A few tests may need a fix.** One that reads `.exists`, `.label` or `.count` right after a tap can fail here, because the tap returns sooner. It
   needs a `waitForExistence`.
 

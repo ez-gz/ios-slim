@@ -28,7 +28,7 @@ name. Its decisions stand unless the task is to change them. Before you try to m
 | `inject/` | Libraries loaded into the app (`app/`, `speed/`) and the test runner (`runner/`). [Add a part](inject/README.md) |
 | `kit/` | Files that users copy into their project. The demo compiles `SlimReset.swift` too |
 | `examples/Demo` | An ordinary app with ordinary UI tests |
-| `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `compare.py`, `where.py` read the logs |
+| `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `bugs.sh` plants bugs and compares what is found; `compare.py`, `where.py` read the logs |
 | `tests/` | Of everything in Python, with a stand-in for `xcodebuild`. No simulator |
 
 ## Where to start
