@@ -16,11 +16,10 @@ final class Stillness: NSObject {
     private static let framesNeeded = 3
     private var token: Int32 = 0
     private var link: CADisplayLink?
-    private var request = ""
-    private var last: Int?
-    private var same = 0
-    private var answered = ""
-    private var asked = 0.0
+    /// The test's question, when it came, and the last answer to it.
+    private var request = "", asked = 0.0, answered = ""
+    /// The last frame's `signature`, and how many frames before it had the same.
+    private var last: Int?, same = 0
     private var keyboardMoving = false
 
     static func start() { shared.start() }
@@ -76,11 +75,11 @@ final class Stillness: NSObject {
     }
 
     private func moving(_ controller: UIViewController) -> Bool {
-        controller.transitionCoordinator != nil || controller.isBeingPresented || controller.isBeingDismissed
-            || controller.presentedViewController.map(moving) == true || controller.children.contains(where: moving)
+        let itself = controller.transitionCoordinator != nil || controller.isBeingPresented || controller.isBeingDismissed
+        return itself || controller.presentedViewController.map(moving) == true || controller.children.contains(where: moving)
     }
 
-    /// False when it holds a list that is still coasting.
+    /// Adds where each layer is drawn (m41, m42: its shift; m11: its scale). False when one is a list that is still coasting.
     private func add(_ layer: CALayer, to hasher: inout Hasher) -> Bool {
         if let scroll = layer.delegate as? UIScrollView, scroll.isDecelerating || scroll.isDragging { return false }
         let drawn = layer.presentation() ?? layer

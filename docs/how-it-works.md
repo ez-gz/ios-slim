@@ -417,8 +417,9 @@ unless you set `"compileCache": true`, and in a folder whose name has a space.
 `launch()` costs about 6 s, 3 to 4 of them XCTest's own session. If the app says that it can start over, a test's first `launch()` hands it the new
 arguments and environment. ios-slim closes sheets and the keyboard, your code resets what the app remembers, and the test goes on. It is a real launch
 when the test launches again or calls `terminate()` first, when something on the screen won't close in 5 s, and when the app hasn't said in 8 s that
-it heard, or isn't done after 17. **Can go wrong:** what your reset forgets leaks into the next test. **Without ios-slim:** one launched app in a
-static variable, a file with the arguments, and a Darwin notification. [How to add it](fast-tests.md#start-over-instead-of-launching-the-app).
+it heard, or isn't done after 17. **Can go wrong:** what your reset forgets leaks into the next test, and so does work still running in the
+background. **Without ios-slim:** one launched app in a static variable, a file with the arguments, and a Darwin notification. [How to add
+it](fast-tests.md#start-over-instead-of-launching-the-app).
 
 ### Animations off
 

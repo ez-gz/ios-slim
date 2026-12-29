@@ -31,11 +31,11 @@ enum Waits {
         method_setImplementation(method, imp_implementationWithBlock(wait))
     }
 
-    /// False if XCTest's method isn't what ours is written for.
+    /// Puts our method of `XCUIElement` in the place of XCTest's, and XCTest's under our name. False if the types of the two differ.
     @discardableResult static func exchange(_ theirs: String, _ ours: Selector) -> Bool {
-        guard let b = class_getInstanceMethod(XCUIElement.self, ours), let types = method_getTypeEncoding(b),
-              let a = Shared.method(XCUIElement.self, theirs, String(cString: types)) else { return false }
-        method_exchangeImplementations(a, b)
+        guard let replacement = class_getInstanceMethod(XCUIElement.self, ours), let types = method_getTypeEncoding(replacement),
+              let original = Shared.method(XCUIElement.self, theirs, String(cString: types)) else { return false }
+        method_exchangeImplementations(original, replacement)
         return true
     }
 }

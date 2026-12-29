@@ -1,8 +1,8 @@
 import XCTest
 
 /// Several simulators, one list of classes. Every runner of a run is given every class and asks, as it comes to one, whether
-/// another has taken it (`IOS_SLIM_QUEUE`, a folder: `order` lists the classes, longest first; a file in
-/// `taken`, named after a class, says who has it). So none sits idle while there are classes left, however long they take that day.
+/// another has taken it (`IOS_SLIM_QUEUE`, a folder: `order` lists the classes, longest first; a file in `taken`, named after a
+/// class, says who has it). So none sits idle while there are classes left, however long they take that day.
 ///
 /// `IOS_SLIM_SHARE=tests`: a runner goes over the list twice. With no class left to take, it helps with those still going, from
 /// their last test. Then every test has a file in `taken` too, "Target.Class testName", and `tests` says which each class has.
@@ -20,7 +20,7 @@ enum Suites {
     private static let me = Shared.environment["IOS_SLIM_WORKER"] ?? "1"
     private static let backwards = Shared.environment["IOS_SLIM_BACKWARDS"] == "1"
     private static var helps = Shared.environment["IOS_SLIM_SHARE"] == "tests"
-    private static var place: [String: Int] = [:]
+    private static var place: [String: Int] = [:]   // each class's line in `order`
     private static var gaveWay = false
     private static var begun = false
     /// Classes this runner has run or helped with, and those it went past once because another had them.
@@ -34,18 +34,7 @@ enum Suites {
             print("ios-slim: can't share classes")
             return
         }
-        if let queue = folder {
-            // If this can't be written nor can a claim, and every simulator would run every class. `ios-slim test` then uses one.
-            let trial = queue + "/taken/.trial-" + me, file = open(trial, O_CREAT | O_WRONLY, 0o644), error = errno
-            if file < 0 {
-                print("ios-slim: can't write \(trial): \(String(cString: strerror(error)))")
-                print("ios-slim: can't share classes")
-                folder = nil
-            } else {
-                close(file)
-                unlink(trial)
-            }
-        }
+        if let queue = folder, !canClaim(in: queue) { folder = nil }
         if !canSort {
             unfit("XCTestSuite's mutableTests")
             if helps || backwards {
@@ -71,6 +60,19 @@ enum Suites {
             original(suite, selector, run)
         }
         method_setImplementation(method, imp_implementationWithBlock(perform))
+    }
+
+    /// If nothing can be written there, every simulator would run every class. `ios-slim test` then uses one.
+    private static func canClaim(in folder: String) -> Bool {
+        let trial = folder + "/taken/.trial-" + me, file = open(trial, O_CREAT | O_WRONLY, 0o644), error = errno
+        guard file >= 0 else {
+            print("ios-slim: can't write \(trial): \(String(cString: strerror(error)))")
+            print("ios-slim: can't share classes")
+            return false
+        }
+        close(file)
+        unlink(trial)
+        return true
     }
 
     /// Asks before each test too. False if this XCTest has no place to ask.
@@ -108,16 +110,21 @@ enum Suites {
     // The order
 
     /// Whether `set` finds an object to replace: with anything else there it would raise an exception, in every run.
-    private static let canSort = XCTestSuite.instancesRespond(to: NSSelectorFromString("setMutableTests:"))
-        || class_getInstanceVariable(XCTestSuite.self, "_mutableTests").flatMap(ivar_getTypeEncoding).map { String(cString: $0).hasPrefix("@") } == true
+    private static let canSort: Bool = {
+        if XCTestSuite.instancesRespond(to: NSSelectorFromString("setMutableTests:")) { return true }
+        let stored = class_getInstanceVariable(XCTestSuite.self, "_mutableTests")
+        return stored.flatMap(ivar_getTypeEncoding).map { String(cString: $0).hasPrefix("@") } == true
+    }()
 
-    private static func set(_ tests: [XCTest], in suite: XCTestSuite) { suite.setValue(NSMutableArray(array: tests), forKey: "mutableTests") }
+    private static func set(_ tests: [XCTest], in suite: XCTestSuite) {
+        suite.setValue(NSMutableArray(array: tests), forKey: "mutableTests")
+    }
 
     /// Longest first, and all of them twice if this runner helps. Only an order: without it everything still runs.
     private static func sort(_ suite: XCTestSuite) {
         guard canSort, suite.tests.contains(where: { ($0 as? XCTestSuite).flatMap(name) != nil }) else { return }
-        func place(_ test: XCTest) -> Int { (test as? XCTestSuite).flatMap(name).flatMap { Self.place[$0] } ?? .max }
-        let sorted = suite.tests.enumerated().sorted { (place($0.element), $0.offset) < (place($1.element), $1.offset) }.map(\.element)
+        func line(_ test: XCTest) -> Int { (test as? XCTestSuite).flatMap(name).flatMap { place[$0] } ?? .max }
+        let sorted = suite.tests.enumerated().sorted { (line($0.element), $0.offset) < (line($1.element), $1.offset) }.map(\.element)
         set(helps ? sorted + sorted : sorted, in: suite)
     }
 
@@ -150,6 +157,7 @@ enum Suites {
         return true
     }
 
+    /// Whether this simulator is the one to run the test, when tests are shared.
     private static func takes(_ test: XCTestCase, in folder: String) -> Bool {
         let file = className(of: test).replacingOccurrences(of: "/", with: "."), path = folder + "/taken/" + file
         if gaveWay || givesWay(in: folder) {
@@ -213,18 +221,22 @@ final class Observer: NSObject, XCTestObservation {
     }
 
     func testCase(_ testCase: XCTestCase, didRecord issue: XCTIssue) {
-        guard Thread.isMainThread, let folder = Shared.environment["IOS_SLIM_FAILURES"], recorded.insert(testCase.name).inserted else { return }
+        guard Thread.isMainThread, let folder = Shared.environment["IOS_SLIM_FAILURES"] else { return }
+        guard recorded.insert(testCase.name).inserted else { return }
         // All that a test's name can have stays, or two tests may get one file. The same in ios_slim/lane.py, `file_name`.
         let stem = testCase.name.replacingOccurrences(of: "[^A-Za-z0-9_\\u0080-\\U0010FFFF]+", with: ".", options: .regularExpression)
             .trimmingCharacters(in: ["."])
         let base = URL(fileURLWithPath: folder).appendingPathComponent(stem)
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         MainActor.assumeIsolated {
-            var text = "\(testCase.name)\n\(issue.compactDescription)\n\n"
             // A button tapped without effect: did the tap arrive, and who took it?
-            text += String(format: "The app's last taps (now %.3f):\n", Date().timeIntervalSince1970) + (Shared.read("taps.log") ?? "none") + "\n\n"
+            let now = String(format: "%.3f", Date().timeIntervalSince1970)
+            let taps = "The app's last taps (now \(now)):\n" + (Shared.read("taps.log") ?? "none")
             let app = XCUIApplication()
-            text += app.state == .runningForeground ? "Hidden elements are listed too; the .png shows what is visible.\n" + app.debugDescription : "The app was not in front: it crashed or was closed. See the .png."
+            let screen = app.state == .runningForeground
+                ? "Hidden elements are listed too; the .png shows what is visible.\n" + app.debugDescription
+                : "The app was not in front: it crashed or was closed. See the .png."
+            let text = ["\(testCase.name)\n\(issue.compactDescription)", taps, screen].joined(separator: "\n\n")
             try? text.write(to: base.appendingPathExtension("txt"), atomically: true, encoding: .utf8)
             try? XCUIScreen.main.screenshot().pngRepresentation.write(to: base.appendingPathExtension("png"))
         }

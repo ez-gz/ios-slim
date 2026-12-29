@@ -8,7 +8,8 @@ import UIKit
 enum Changes {
     static func start() {
         let selector = #selector(UIView.layoutSublayers(of:))
-        guard let count = Shared.changes(writable: true), let method = Shared.method(UIView.self, NSStringFromSelector(selector), "v24@0:8@16") else { return }
+        guard let count = Shared.changes(writable: true),
+              let method = Shared.method(UIView.self, NSStringFromSelector(selector), "v24@0:8@16") else { return }
         typealias Layout = @convention(c) (UIView, Selector, CALayer) -> Void
         let original = unsafeBitCast(method_getImplementation(method), to: Layout.self)
         let layout: @convention(block) (UIView, CALayer) -> Void = { view, layer in

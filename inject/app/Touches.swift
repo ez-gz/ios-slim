@@ -71,17 +71,19 @@ private final class Scrolls: NSObject {
     /// Moves it to a point short of where it would come to rest and lets it crawl the rest, so UIKit ends the scrolling
     /// itself. Stopped from here (`setContentOffset`), the next drag was taken for more scrolling.
     private func hurry(_ scroll: UIScrollView) {
-        guard Self.hasSpeed, type(of: scroll).accessInstanceVariablesDirectly,
-              let velocity = scroll.value(forKey: Self.speed) as? Double, abs(velocity) > Self.crawl * 2 else { return }
+        // An app's subclass may forbid reading stored values by name, which would then raise an exception.
+        guard Self.hasSpeed, type(of: scroll).accessInstanceVariablesDirectly else { return }
+        guard let velocity = scroll.value(forKey: Self.speed) as? Double, abs(velocity) > Self.crawl * 2 else { return }
         let top = -scroll.adjustedContentInset.top
         let bottom = max(top, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
         let now = scroll.contentOffset.y
         guard now >= top, now <= bottom else { return }
-        let slowing = scroll.decelerationRate.rawValue / (1 - scroll.decelerationRate.rawValue)
-        let crawl = velocity > 0 ? Self.crawl : -Self.crawl
-        let ahead: CGFloat = velocity > 0 ? 1 : -1
-        let rest = now + CGFloat(velocity - crawl) * slowing
-        scroll.bounds.origin.y = velocity > 0 ? max(now, min(rest, bottom - ahead)) : min(now, max(rest, top - ahead))
+        // Each millisecond leaves this much of the speed, so what is still to come adds up to speed * rate / (1 - rate).
+        let rate = scroll.decelerationRate.rawValue, goesDown = velocity > 0
+        let crawl = goesDown ? Self.crawl : -Self.crawl
+        let rest = now + CGFloat(velocity - crawl) * (rate / (1 - rate))
+        // Never backwards, and not to the very end, where it would bounce.
+        scroll.bounds.origin.y = goesDown ? max(now, min(rest, bottom - 1)) : min(now, max(rest, top + 1))
         scroll.setValue(crawl, forKey: Self.speed)
     }
 }

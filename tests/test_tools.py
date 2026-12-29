@@ -28,7 +28,7 @@ def kinds(text, seconds):
 
 class Examples(unittest.TestCase):
     def test_line_length(self):
-        for folder in ("ios_slim", "tests", "bench"):   # and `inject`, once its lines are short
+        for folder in ("ios_slim", "tests", "bench", "inject"):
             for path in (Path(ROOT) / folder).rglob("*"):
                 if path.suffix in (".py", ".sh", ".swift", ".c", ".m") or path.parent.name == "bin":
                     for number, line in enumerate(path.read_text().splitlines(), 1):

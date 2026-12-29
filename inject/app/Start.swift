@@ -17,7 +17,7 @@ public func start() {
 
 /// Every window on screen; an app from before scenes has them only on the application.
 @MainActor var visibleWindows: [UIWindow] {
-    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-    let all = scenes.isEmpty ? UIApplication.shared.value(forKey: "windows") as? [UIWindow] ?? [] : scenes
-    return all.filter { !$0.isHidden }
+    var windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+    if windows.isEmpty { windows = UIApplication.shared.value(forKey: "windows") as? [UIWindow] ?? [] }
+    return windows.filter { !$0.isHidden }
 }
