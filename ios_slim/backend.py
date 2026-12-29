@@ -10,8 +10,6 @@ LATE = 10     # seconds that requests may go on after the tests, all together: t
 
 def up(root, folder, lane, env):
     """Runs the project's `lane.up`. What it writes to $IOS_SLIM_ENV goes to the app and the tests."""
-    if not lane.get("up"):
-        return {}
     path = f"{folder}/lane-{env['IOS_SLIM_LANE']}.env"
     open(path, "w").close()
     if lane.get("down"):

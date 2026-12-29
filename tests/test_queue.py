@@ -78,6 +78,7 @@ class State(Sandbox):
         self.assertIn(f'which scheme? A, B. Add to {settings}: {{"scheme": "ONE OF THESE"}}', str(raised.exception))
 
     def test_deep_projects_are_hints_not_guesses(self):
+        (self.project / config.FILE).unlink()
         for name in ("apps/one/App.xcodeproj/project.xcworkspace", "apps/two/ios/App.xcworkspace",
                      "apps/three/ios/demo/App.xcodeproj", "Pods/Pods.xcodeproj", "apps/Pods/Other.xcodeproj",
                      "Pods.xcodeproj/project.xcworkspace"):

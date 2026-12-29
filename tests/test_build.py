@@ -13,9 +13,88 @@ if not GIT.exists():
 
 
 class TestBuild(Command):
+    def test_without_git_in_a_path_with_spaces(self):
+        (self.bin / "git").unlink()
+        self.project = self.project.rename(self.base / "My App")
+        self.work = self.project / ".ios-slim"
+        self.settings(compileCache=True)
+        for text in ("first", "second"):
+            (self.project / "App.swift").write_text(text)
+            result, out = self.finish(self.launch("no-ui", "Unit"))
+            self.assertEqual(list(result["tests"]), ["Unit/Child/testBase", "Unit/Sibling/testBase"])
+            self.assertIn("compileCache is off", out)
+        self.assertEqual((self.home / "builds").read_text().split(), ["built"] * 2)
+
+    def test_an_ignored_workspace_can_change_the_build(self):
+        self.tool("git", f'exec "{GIT}" "$@"')
+        subprocess.run(["git", "init", "-q"], check=True)
+        (self.project / ".gitignore").write_text("*.xcworkspace\n")
+        path = self.project / "App.xcworkspace"
+        path.mkdir()
+        self.settings(project=None)
+        for text in ("App", "App and Pods"):
+            (path / "contents.xcworkspacedata").write_text(text)
+            self.ends(self.launch("pass", "--build"), 0, r"built \(.*\)")
+        self.assertEqual((self.home / "builds").read_text().split(), ["built"] * 2)
+
+    def test_another_xcode_even_of_the_same_version(self):
+        self.tool("xcode-select", 'echo "$SELECTED"')
+        for selected, override in (("First", ""), ("Other", ""), ("Other", "Override"), ("Other", "Override")):
+            self.ends(self.launch("pass", "--build", SELECTED=selected, DEVELOPER_DIR=override), 0, r"built \(.*\)")
+        self.assertEqual((self.home / "builds").read_text().split(), ["built"] * 3)
+
+    def test_an_invalid_developer_directory_stops_before_building(self):
+        self.tool("xcodebuild", "echo 'invalid developer directory' >&2; exit 1")
+        self.ends(self.launch("pass", "--build"), 2, r"not run \(.*DEVELOPER_DIR.*xcode-select.*invalid developer directory.*\)")
+        self.assertFalse((self.home / "builds").exists())
+
+    def test_missing_xcode_tools(self):
+        (self.bin / "xcodebuild").unlink()
+        self.ends(self.launch("pass"), 2, r"not run \(.*xcodebuild.*PATH.*ios-slim doctor.*\)")
+
+    def test_listing_a_workspace_uses_only_validation_flags_the_project_set(self):
+        self.settings(project=None, workspace="My App.xcworkspace", scheme=None,
+                      build=["-skipMacroValidation", "-skipPackagePluginValidation", "CODE_SIGNING_ALLOWED=NO"])
+        self.tool("xcodebuild", """[ "$1" = -list ] || exec /bin/echo Fake
+            printf '%s\\n' "$@" > "$HOME/list"
+            echo '{"workspace":{"schemes":["My Größe","Pods-App","Lib-Package"]}}'""")
+        _, out = self.finish(self.launch("pass", "UI"))
+        self.assertIn("scheme My Größe", out)
+        self.assertEqual((self.home / "list").read_text().splitlines(),
+                         ["-list", "-json", "-workspace", "My App.xcworkspace", "-skipMacroValidation", "-skipPackagePluginValidation"])
+
+    def test_list_errors_do_not_lose_the_reason_or_the_next_step(self):
+        self.settings(scheme=None)
+        self.tool("xcodebuild", "echo 'error: Macro must be enabled'; exit 1")
+        self.ends(self.launch("pass"), 2, r'not run \(.*-list.*"scheme".*Macro must be enabled.*\)')
+        self.tool("xcodebuild", """echo '{"project":{"name":"App"}}'""")
+        self.ends(self.launch("pass"), 2, r"not run \(no schemes.*Share a scheme.*\)")
+
     def test_multiple_plans_require_a_choice(self):
         self.ends(self.launch("plans"), 2, r'not run \(.*2 test plans \(Fast, Full\).*--plan NAME.*"plan".*\)')
         self.assertFalse((self.home / "calls").exists())
+
+    def test_plans_are_named_and_chosen_by_their_metadata(self):
+        self.ends(self.launch("named-plans"), 2, r"not run \(.*2 test plans \(Daily Tests, Full\).*--plan NAME.*\)")
+        self.finish(self.launch("named-plans", "--plan", "Daily Tests", "UI"))
+        self.assertIn("Daily_Tests_", json.loads((self.work / "built.json").read_text())["xctestrun"])
+
+    def test_build_errors_say_what_to_do_without_changing_the_build(self):
+        for reason, hint in (("Scheme App is not currently configured", "Share"),
+                             ("Macro must be enabled", "trust"),
+                             ("Package plugin must be enabled", "trust"),
+                             ("Code signing failed", "Signing"),
+                             ("Could not resolve host: server", "network")):
+            with self.subTest(reason=reason):
+                out = self.ends(self.launch("pass", BUILD_ERROR=reason), 1, r"failed \(build, .*\).*")
+                self.assertIn(reason, out)
+                self.assertIn(hint, out)
+
+    def test_a_build_script_can_say_why_it_failed_before_xcode_says_that_it_did(self):
+        reason = "curl: (6) Could not resolve host: server\nerror: Command PhaseScriptExecution failed with a nonzero exit code"
+        out = self.ends(self.launch("pass", BUILD_ERROR=reason), 1, r"failed \(build, .*\).*")
+        self.assertIn("Could not resolve host", out)
+        self.assertIn("network", out)
 
     def test_prepare_makes_the_project_of_a_new_checkout(self):
         settings = dict(scheme="Sample", prepare="/bin/mkdir Sample.xcodeproj", without=["speed"])
@@ -74,11 +153,24 @@ class TestBuild(Command):
         (self.project / ".ios-slim.json").write_text("{}")
         self.ends(self.launch("pass"), 2, r"not run \(no .*\)")
 
+    def test_changing_folders_cannot_escape_a_parent_settings_file(self):
+        self.settings(project=None)
+        folder = self.project / "apps/ios"
+        (folder / "App.xcodeproj").mkdir(parents=True)
+        os.chdir(folder)
+        self.ends(self.launch("pass"), 2, r'not run \(no .*apps/ios.*"project".*"workspace".*\.ios-slim\.json.*\)')
+
+    def test_build_arguments_cannot_make_the_tests_repeat(self):
+        for arg in ("-run-tests-until-failure", "-retry-tests-on-failure", "-test-iterations"):
+            self.settings(build=[arg])
+            self.ends(self.launch("pass", "UI"), 2, rf'not run \(.*{arg}.*"build".*--repeat.*xcodebuild test.*\)')
+        self.assertFalse((self.home / "builds").exists())
+
     def test_a_scheme_without_tests(self):
         words = (r'not run \(the scheme "Sample" has no tests to run; add a test target to its Test action, '
                  r'or name another scheme in \.ios-slim\.json: \{"scheme": "NAME"\}')
         self.ends(self.launch("no-tests"), 2, words + r"\)")   # xcodebuild doesn't say which there are
-        self.tool("xcodebuild", """[ "$1" = -list ] || exec echo Fake;
+        self.tool("xcodebuild", """[ "$1" = -list ] || exec /bin/echo Fake;
             echo 'note: {"project": {"schemes": ["App", "Sample", "Kit"]}}' | /usr/bin/cut -c 7-""")
         self.ends(self.launch("no-tests"), 2, words + r"\. The others are App, Kit\)")
 

@@ -1,10 +1,27 @@
-import json, plistlib
+import plistlib
 
 from ios_slim import queue, xctestrun
 from support import Command, until
 
 
 class TestPlan(Command):
+    def test_distinct_targets_with_the_same_bundle_must_not_collapse_into_one(self):
+        self.ends(self.launch("collision"), 2, r"not run \(.*Other.*Unit.*different product names.*\)")
+        self.assertFalse((self.home / "calls").exists())
+
+    def test_disabled_configurations_are_not_a_skip_setting(self):
+        self.ends(self.launch("disabled"), 2, r"not run \(.*[Ee]nable.*configuration.*\)")
+
+    def test_same_target_name_in_two_projects_is_ambiguous(self):
+        targets = [dict(BlueprintName="Tests", TestBundlePath=f"{n}.xctest") for n in ("First", "Second")]
+        with self.assertRaisesRegex(SystemExit, "Tests.*separate schemes"):
+            xctestrun.targets(dict(TestConfigurations=[dict(TestTargets=targets)]))
+
+    def test_multiple_configurations_share_whole_classes_like_repeats(self):
+        self.finish(self.launch("german", "UI", "--share", "tests"))
+        for conf in self.calls()[0]["data"]["TestConfigurations"]:
+            self.assertEqual(conf["TestTargets"][0]["EnvironmentVariables"]["IOS_SLIM_SHARE"], "classes")
+
     def test_stock_run_uses_unmodified_settings_and_one_lane(self):
         p = self.launch("stock", "UI", "--without", "all", lanes=2)
         until((self.home / "inside").exists)
@@ -27,8 +44,7 @@ class TestPlan(Command):
             self.assertEqual(run, {"UI": {"IsUITestBundle": True, **target}})
 
     def test_what_the_project_skips_runs_when_it_is_named(self):
-        settings = self.project / ".ios-slim.json"
-        settings.write_text(json.dumps(dict(json.loads(settings.read_text()), skip=["UI/Alpha/testTwo"])))
+        self.settings(skip=["UI/Alpha/testTwo"])
         result, _ = self.finish(self.launch("pass", "UI"))
         self.assertEqual(list(result["tests"]), ["UI/Alpha/testOne"])
         result, _ = self.finish(self.launch("pass", "UI/Alpha/testTwo"))
@@ -63,8 +79,7 @@ class TestPlan(Command):
         self.finish(p)
 
     def test_a_target_that_the_project_skips(self):
-        settings = self.project / ".ios-slim.json"
-        settings.write_text(json.dumps(dict(json.loads(settings.read_text()), skip=["Unit"])))
+        self.settings(skip=["Unit"])
         self.finish(self.launch("pass"))
         self.finish(self.launch("pass", "UI", "Unit/Some/test"), 1)
         self.assertEqual([c["only"] for c in self.calls()], [["UI"], ["Unit/Some/test", "UI"]])

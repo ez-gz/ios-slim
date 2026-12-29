@@ -12,6 +12,15 @@ def case(target, suite, method, state, seconds=None):
 
 
 class Logs(unittest.TestCase):
+    def test_raw_identifiers_are_not_run_or_case_announcements(self):
+        log = xclog.Log().read('◇ Test run started.\n◇ Test case passing 1 argument n → 1 to count(n:) started.\n'
+                               '◇ Test run fast() started.\n✔ Test run fast() passed after 0.1 seconds.\n'
+                               '◇ Test case holds() started.\n✘ Test case holds() recorded an issue at My Tests.swift:2:3: wrong\n'
+                               '✘ Test case holds() failed after 0.2 seconds.\n✘ Test run with 2 tests failed after 0.3 seconds.\n')
+        self.assertEqual(log.state, {'run fast()': 'passed', 'case holds()': 'failed'})
+        self.assertEqual(log.errors, {'case holds()': ['My Tests.swift:2:3: wrong']})
+        self.assertEqual(log.swift_runs, [2])
+
     def test_swift_crash_with_two_matching_names(self):
         for result in ('Passed', 'Failed'):
             log = xclog.Log().read('◇ Test loads() started.\nRestarting after unexpected exit\n'

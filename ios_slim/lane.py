@@ -120,7 +120,8 @@ class Lane:
         if xcode_failed and not log.swift_failed and "failed" not in log.state.values():
             said = [line for line in log.tail if "error" in line.lower()] or log.tail
             status = f"ended with {code}" if code else "says FAILED"
-            self.results.problems.append(f"xcodebuild {status}, though no test failed: " + " | ".join(said[-3:])[:400])
+            hint = xclog.hint("\n".join(said)) or f"See {os.path.relpath(self.log_path)}"
+            self.results.problems.append(f"xcodebuild {status}, though no test failed: " + " | ".join(said[-3:])[:400] + " " + hint)
         return (log, *(why or ("over", "")))
 
     def watch(self, xcode, f, log, bundles, swift):
@@ -199,11 +200,6 @@ def boot(udid, settings, say):
 
 def wait_for(process, seconds):
     """Until it ends, or that long: asked of the kernel, so its end is known at once."""
-    events = select.kqueue()
-    try:
+    with contextlib.closing(select.kqueue()) as events, contextlib.suppress(ProcessLookupError):
         events.control([select.kevent(process.pid, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT)], 1, seconds)
-    except ProcessLookupError:
-        pass
-    finally:
-        events.close()
     process.poll()

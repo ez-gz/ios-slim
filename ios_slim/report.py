@@ -1,6 +1,6 @@
 """Collect live failures from lanes and write the verdict for runner.py.
 Save the files before printing the summary: whoever stops the run meanwhile has them. Only runner.py prints RESULT."""
-import contextlib, json, os, re, threading, time
+import contextlib, json, os, re, shlex, threading, time
 from xml.etree import ElementTree
 
 from . import config, xclog
@@ -21,9 +21,7 @@ class Results:
         self.unfit = set()   # what the libraries left out, because this Xcode or iOS isn't what they were written for
         self.over = threading.Event()   # the tests are, so `pulse` ends
         self.times_file = os.path.join(config.HOME, "times", config.project_key(root) + ".json")
-        self.times = {}
-        with contextlib.suppress(OSError, ValueError), open(self.times_file) as f:
-            self.times = json.load(f)
+        self.times = config.read_cache(self.times_file, {})
 
     def begin(self):
         self.start, self.awake = time.time(), time.clock_gettime(time.CLOCK_UPTIME_RAW)   # the second one stops while the Mac sleeps
@@ -106,7 +104,7 @@ class Results:
                        "tests": tests}, f, indent=1)
         self.junit(plan.settings["scheme"], totals)
         self.summary(plan, totals, lanes_used, bad, lost, wall, folder)
-        again = "ios-slim test --failed" + (f" --plan {plan.args.plan}" if plan.args.plan else "")
+        again = "ios-slim test --failed" + (f" --plan {shlex.quote(plan.args.plan)}" if plan.args.plan else "")
         if still and plan.args.trial:
             print(f"a trial, not with the project's own settings: `{again}` still runs what failed with those", flush=True)
         elif still and not ok:
@@ -203,8 +201,7 @@ class Results:
                 key = name.rsplit("/", 1)[0]
                 new[key] = round(new.get(key, 0) + s, 1)
         os.makedirs(os.path.dirname(self.times_file), exist_ok=True)
-        with contextlib.suppress(OSError, ValueError), open(self.times_file) as f:   # another checkout may have written since
-            self.times = json.load(f)
+        self.times = config.read_cache(self.times_file, self.times)   # another checkout may have written since
         with open(self.times_file + f".{os.getpid()}", "w") as f:
             json.dump({**self.times, **new}, f, indent=0, sort_keys=True)
         os.replace(self.times_file + f".{os.getpid()}", self.times_file)

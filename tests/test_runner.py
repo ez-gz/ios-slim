@@ -8,6 +8,11 @@ from support import Command, ROOT, until
 
 
 class TestRunner(Command):
+    def test_repeat_must_ask_for_at_least_one_round(self):
+        for number in ("0", "-1"):
+            self.ends(self.launch("pass", "UI", "--repeat", number), 2, r"not run \(--repeat.*at least 1.*\)")
+        self.assertFalse((self.home / "builds").exists())
+
     def test_two_runs_in_one_folder_take_turns(self):
         first = self.launch("hold", "UI")
         until((self.home / "inside").exists)
@@ -75,8 +80,7 @@ class TestRunner(Command):
         other = queue.join(os.getpid(), 1, "somebody else's")
         self.assertEqual(queue.wait(other, stop=lambda: True), ("1", "only"))
         queue.ready(other, "1")
-        settings = self.project / ".ios-slim.json"
-        settings.write_text(json.dumps(dict(json.loads(settings.read_text()), timeout=1)))
+        self.settings(timeout=1)
         p = self.launch("pass", "UI")
         until(lambda: len(json.loads(Path(queue.STATE).read_text())["jobs"]) == 2)
         time.sleep(1.5)

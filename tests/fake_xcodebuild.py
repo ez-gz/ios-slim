@@ -13,6 +13,9 @@ def value(args, flag):
 
 
 def build(args, log):
+    if os.environ.get("BUILD_ERROR"):
+        print(os.environ["BUILD_ERROR"], file=log)
+        return 65
     if "BROKEN=1" in args:
         print("/Sample.swift:3: error: no such thing", file=log)
         print("error: " + "no Info.plist " * 30 + "(in target 'Unit' from project 'Sample')", file=log)
@@ -26,11 +29,15 @@ def build(args, log):
     data = {"UI": dict(target, IsUITestBundle=True), "Unit": target}
     if mode == "no-ui":
         del data["UI"]
+    if mode == "collision":
+        data["Other"] = dict(target, TestBundlePath="__TESTROOT__/Other/Unit.xctest")
+    if mode == "disabled":
+        data = {"TestConfigurations": [{"Name": "Off", "IsEnabled": False, "TestTargets": []}]}
     swift_targets = []
     if mode in ("swiftui", "quiet", "both"):
         swift_targets.append("UI")
     if mode in ("both", "mixed", "unshared", "unshared-fail", "unshared-error", "unshared-cut",
-                "absent", "namesakes", "swift", "old-swift", "late-result", "german-mixed"):
+                "absent", "namesakes", "swift", "old-swift", "late-result", "nested", "german-mixed"):
         swift_targets.append("Unit")
     for swift in swift_targets:
         bundle = products / (swift + ".xctest")
@@ -53,8 +60,13 @@ def build(args, log):
         german["IsEnabled"] = mode != "german-off"
     if mode == "slow-build":
         sleep(.5)
-    for plan in (["Fast", "Full"] if mode == "plans" else ["Fast"]):
-        (products / (plan + "_iphonesimulator.xctestrun")).write_bytes(plistlib.dumps(data))
+    plans = {"plans": ["Fast", "Full"], "named-plans": ["Daily Tests", "Full"]}
+    for plan in plans.get(mode, ["Fast"]):
+        run = data
+        if mode == "named-plans":
+            targets = [dict(t, BlueprintName=n) for n, t in data.items()]
+            run = dict(TestPlan=dict(Name=plan), TestConfigurations=[dict(TestTargets=targets)])
+        (products / (plan.replace(" ", "_") + "_iphonesimulator.xctestrun")).write_bytes(plistlib.dumps(run))
     with (home / "builds").open("a") as f:
         print("built", file=f)
     return 65 if "BROKEN=1" in args else 0
@@ -93,7 +105,7 @@ def run(args, log):
         print(*words, file=log, flush=True)
 
     data = plistlib.loads(Path(value(args, "-xctestrun")).read_bytes())
-    env = dict(xctestrun.targets(data))["UI"]["EnvironmentVariables"]
+    env = dict(xctestrun.targets(data)).get("UI", {}).get("EnvironmentVariables", {})
     folder = Path(env["IOS_SLIM_QUEUE"]) if "IOS_SLIM_QUEUE" in env else None
     worker = env.get("IOS_SLIM_WORKER")
     only = [a.split(":", 1)[1] for a in args if a.startswith("-only-testing:")]
@@ -101,6 +113,13 @@ def run(args, log):
     rounds = int(value(args, "-test-iterations")) if "-test-iterations" in args else 1
     with (home / "calls").open("a") as f:
         print(json.dumps(dict(only=only, skip=skip, data=data, device=value(args, "-destination"), args=args)), file=f)
+    if mode == "deployment":
+        say("error: The deployment target is higher than the simulator OS.")
+        return 70
+    if mode == "no-ui":
+        say("Test Suite 'Unit.xctest' started.\nTest Case '-[Child testBase]' passed (0.1 seconds).\n"
+            "Test Case '-[Sibling testBase]' passed (0.1 seconds).\nTest Suite 'Selected tests' passed.")
+        return 0
     if mode == "silent":   # the library didn't load
         folder = None
     if folder and mode != "unshared":
@@ -141,14 +160,17 @@ def run(args, log):
         named = "Test Suite 'Unit.xctest' {}.\n" if mode == "empty-named" else ""
         say(named.format("started at 1") + named.format("passed at 1") + "Test Suite 'All tests' passed.\n"
             "\t Executed 0 tests, with 0 failures\nTest Suite 'UI.xctest' started at 2")
-    if mode in ("swift", "old-swift", "late-result"):
-        say("Test Suite 'Selected tests' passed.\n◇ Suite Shelf started.\n◇ Test holds() started.")
-        if mode == "old-swift":
+    if mode in ("swift", "old-swift", "late-result", "nested"):
+        say("Test Suite 'Selected tests' passed.")
+        if mode in ("old-swift", "nested"):
             os.utime(log.name, (1, time.time() - 6))
             yield
+        say("◇ Suite Shelf started.\n◇ Test holds() started.")
         say("✔ Test holds() passed after 0.1 seconds.")
         case = lambda name, result: dict(nodeType="Test Case", name=name, nodeIdentifier="Shelf/" + name, result=result)
         cases = [case("holds()", "Passed")]
+        if mode == "nested":
+            cases[0]["nodeIdentifier"] = "Shelf/Inner/holds()"
         if mode == "swift":
             say("◇ Test breaks() started.\n✘ Test breaks() failed after 0.1 seconds with 1 issue.\n"
                 "✘ Test run with 2 tests failed after 0.2 seconds with 1 issue.")

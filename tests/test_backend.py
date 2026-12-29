@@ -1,4 +1,4 @@
-import json, os, re, time
+import os, re, time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -8,9 +8,8 @@ from support import Command, Sandbox, mac, until
 
 class TestBackend(Command):
     def test_pass_and_lane_hook(self):
-        settings = self.project / ".ios-slim.json"
         hook = 'echo "LANE=$IOS_SLIM_LANE:$SIM_UDID" >> "$IOS_SLIM_ENV"'
-        settings.write_text(json.dumps(dict(json.loads(settings.read_text()), lane={"up": hook})))
+        self.settings(lane={"up": hook})
         result, out = self.finish(self.launch("pass", "UI"))
         self.assertIn("2 passed, 0 failed", out)
         self.assertEqual(set(result["tests"]), {"UI/Alpha/testOne", "UI/Alpha/testTwo"})
