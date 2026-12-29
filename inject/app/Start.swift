@@ -11,7 +11,7 @@ public func start() {
         if Shared.has("touch") || Shared.has("scroll") { Touches.start() }
         if Shared.has("still") { Stillness.start() }
         if Shared.has("session") { Session.start() }
-        if Shared.environment["IOS_SLIM_ANIMATIONS"] == "off" { UIView.setAnimationsEnabled(false) }
+        if Shared.environment["IOS_SLIM_ANIMATIONS"] == "off" { Animations.turnOff() }
     }
 }
 

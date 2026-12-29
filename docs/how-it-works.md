@@ -203,7 +203,7 @@ one run each way, where a few percent is noise: [Gain by part](evidence.md#gain-
 | [A compile cache for all checkouts](#a-compile-cache-for-all-checkouts) | A new checkout's first build 124 to 58 s | `ios_slim/build.py` | off unless `"compileCache"` |
 | **The project's side** | | | |
 | [Starting over instead of launching](#starting-over-instead-of-launching) | Demo 90 to 24 s | `kit/SlimReset.swift`, both `Session.swift` | `session` |
-| [Animations off](#animations-off) | Demo 105 to 90 s; 42 to 26 s when it starts over | `inject/app/Start.swift` | off unless `--animations off` |
+| [Animations off](#animations-off) | Demo 105 to 90 s; 42 to 26 s when it starts over | `inject/app/Animations.swift` | off unless `--animations off` |
 | [Work on the Mac, asked for by a test](#work-on-the-mac-asked-for-by-a-test) | ~20 s a class to ~0.3 s | `kit/SlimHost.swift`, `ios_slim/backend.py` | leave out `"request"` |
 | [A backend for each lane, kept warm](#a-backend-for-each-lane-kept-warm) | 33 to 40 s a run to 6 s | `ios_slim/backend.py` | leave out `"lane"` |
 
@@ -438,7 +438,8 @@ it](fast-tests.md#start-over-instead-of-launching-the-app).
 ### Animations off
 
 After every tap XCTest waits for what slides and fades: 42% of the demo's time when it starts over. `"animations": "off"` calls
-`UIView.setAnimationsEnabled(false)`. **Can go wrong:** a test about an animation fails, so it is your choice. SwiftUI's own animations [need a line
+`UIView.setAnimationsEnabled(false)`, except around a drag of a slider: on iOS 27 it reports the end of the drag only after an animation. **Can go
+wrong:** a test about an animation fails, so it is your choice. SwiftUI's own animations [need a line
 in the app](fast-tests.md#turn-animations-off). **Without ios-slim:** that call behind a launch argument.
 
 ### Work on the Mac, asked for by a test
