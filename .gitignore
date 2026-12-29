@@ -2,7 +2,7 @@ __pycache__/
 build/
 DerivedData/
 *.xcodeproj/
-!examples/Demo/Demo.xcodeproj/
+!examples/*/*.xcodeproj/
 xcuserdata/
 .DS_Store
 .ios-slim/

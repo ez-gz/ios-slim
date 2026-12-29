@@ -27,7 +27,8 @@ name. Its decisions stand unless the task is to change them. Before you try to m
 | `ios_slim/install.py` | `install` and `uninstall` |
 | `inject/` | Libraries loaded into the app (`app/`, `speed/`) and the test runner (`runner/`). [Add a part](inject/README.md) |
 | `kit/` | Files that users copy into their project. The demo compiles `SlimReset.swift` too |
-| `examples/Demo` | An ordinary app with ordinary UI tests |
+| `examples/Demo` | An ordinary app with ordinary UI tests, in SwiftUI and (scheme `DemoUIKit`) in UIKit |
+| `examples/Controls` | 63 small screens, one for each common control or gesture, and 71 UI tests that count what happened |
 | `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `bugs.sh` plants bugs and compares what is found; `compare.py`, `where.py` read the logs |
 | `tests/` | Of everything in Python, with a stand-in for `xcodebuild`. No simulator |
 
@@ -77,6 +78,7 @@ These need a simulator and load the Mac. Ask first if others are working:
 bench/run.sh                                                   # four ways, four times each, in turns: ~7 min a round
 ```
 
-After a change to `inject/`, or with a new Xcode, also run with `IOS_SLIM_CHANGES=audit`, and `inject/speed/check.sh` if it was in `speed/`.
-`IOS_SLIM_MEMORY=12` makes the queue believe that 12% of memory is free. When you are done: `bin/ios-slim uninstall` with the same
+After a change to `inject/`, or with a new Xcode, also run the tests in `examples/Controls` with `--without all` and with `--animations off`: about 30
+minutes, and what fails only in the second is a fault of ios-slim. Then run with `IOS_SLIM_CHANGES=audit`, and `inject/speed/check.sh` if it was in
+`speed/`. `IOS_SLIM_MEMORY=12` makes the queue believe that 12% of memory is free. When you are done: `bin/ios-slim uninstall` with the same
 `IOS_SLIM_HOME` deletes the simulators you made. Use a separate clone: `uninstall` also removes the command and skill if installed from this one.
