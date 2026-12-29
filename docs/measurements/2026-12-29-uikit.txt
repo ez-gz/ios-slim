@@ -1,0 +1,23 @@
+SCHEME=DemoUIKit KINDS="xcode unchanged ios-slim" bench/plain.sh 3 on a very busy M1 Max, 2026-12-29 05:16 to 05:38. The warm-up runs don't count.
+
+DemoUIKit
+ProductName:		macOS
+ProductVersion:		27.3.1
+BuildVersion:		26C91
+Xcode 27.3
+Build version 27C47
+Apple M1 Max
+34359738368
+
+xcode	warm-up	207 s	exit 0	load 266.47
+unchanged	warm-up	154 s	exit 0	load 199.62
+ios-slim	warm-up	27 s	exit 0	load 180.00
+xcode	1	146 s	exit 0	load 198.31
+unchanged	1	129 s	exit 0	load 215.52
+ios-slim	1	28 s	exit 0	load 223.15
+unchanged	2	103 s	exit 0	load 137.65
+ios-slim	2	27 s	exit 0	load 129.25
+xcode	2	152 s	exit 0	load 124.54
+ios-slim	3	27 s	exit 0	load 121.97
+xcode	3	157 s	exit 0	load 146.39
+unchanged	3	125 s	exit 0	load 264.38

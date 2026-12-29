@@ -5,8 +5,8 @@ For a skeptic, and for whoever adds a measurement. The comparison that matters m
 [How ios-slim works](how-it-works.md#every-technique) says what each part does.
 
 - **Unless it says GitHub, a time is from one Mac:** M1 Max (8 fast and 2 slow cores), 32 GB, Xcode 27.3, iOS 27.2 simulators.
-- **One app was timed with this code,** the demo in `examples/Demo`. Times of the *private app* are from the older scripts that ios-slim grew out of,
-  mostly one run each way while other work ran on the Mac. Read a few percent there as noise.
+- **One app was timed with this code,** the demo in `examples/Demo`, made with SwiftUI and once more with UIKit. Times of the *private app* are from
+  the older scripts that ios-slim grew out of, mostly one run each way while other work ran on the Mac. Read a few percent there as noise.
 - **Test time** is the sum of the tests' own durations. **Wall time** is what passes on a clock.
 
 ## Against plain Xcode
@@ -35,6 +35,19 @@ half an hour pays that minute only once. ios-slim keeps its simulators on betwee
 
 **Under load the gap grows.** While other projects kept the same Mac very busy (load average 250 to 380), three runs each took 266 s and 37 s on
 average, on 2026-12-28.
+
+### The same app in UIKit
+
+The scheme `DemoUIKit` has the same screens without SwiftUI, and runs the same 13 UI tests. `SCHEME=DemoUIKit bench/plain.sh 3` ran them in turns on
+2026-12-29, while other projects kept the Mac very busy (load average 120 to 270). All passed in every run.
+
+| | Wall time | Average | |
+|---|---|---|---|
+| `xcodebuild test` | 146, 152, 157 s | 152 s | |
+| `ios-slim test`, nothing changed in the project | 129, 103, 125 s | 119 s | 1.3 times as fast |
+| … with `"animations": "off"` and `kit/SlimReset.swift` in the app | 28, 27, 27 s | 27 s | 5.6 times |
+
+Unchanged it gains less than the SwiftUI app, probably because the faster answers about conformance help SwiftUI most.
 
 ## Step by step, on the same simulator
 
@@ -122,7 +135,7 @@ log](https://github.com/ez-gz/ios-slim/actions/runs/52468313714/job/162313611728
 - **What each part gains alone** over plain XCTest. `--without` makes it easy to measure; nobody has.
 - **That tests are less flaky, or more.** Nobody counted before and after.
 - **What slimming saves in memory** on a macOS without the memory bug. Only the slim side was measured here.
-- **UIKit, React Native and Flutter apps.** The fast answers about conformance help SwiftUI most.
+- **React Native and Flutter apps.** Nobody has timed one.
 - Smaller gaps: three simulators against four, the compile cache in a second project, screen recording off by itself, and the speed library without
   the `URLCache` change that its first measurement had.
 
