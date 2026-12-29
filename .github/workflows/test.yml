@@ -1,5 +1,8 @@
 name: test
-on: [push, pull_request]
+on:
+  push: {branches: [main]}
+  pull_request:
+concurrency: {group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true}
 permissions: {contents: read}
 jobs:
   test:
@@ -10,7 +13,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: The newest Xcode here, and one simulator whatever the machine is doing
@@ -31,7 +34,7 @@ jobs:
       - name: Run the Demo unit tests and one UI test class
         working-directory: examples/Demo
         run: ../../bin/ios-slim test --lanes 1 DemoTests DemoUITests/BrowseUITests
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: logs-${{ matrix.os }}

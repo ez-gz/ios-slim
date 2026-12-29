@@ -1,0 +1,32 @@
+name: bench
+# The chart in the README, on a Mac that anyone can look over the shoulder of: start it by hand, the log has every number.
+on:
+  workflow_dispatch:
+    inputs:
+      rounds: {description: "Rounds (~10 minutes each)", default: "3"}
+      kinds: {description: "What to time, see bench/plain.sh", default: "xcode ios-slim"}
+permissions: {contents: read}
+jobs:
+  bench:
+    runs-on: macos-26
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - run: |
+          xcode=$(ls -d /Applications/Xcode_[0-9]*.app | grep -vi beta | sort -V | tail -1)
+          printf 'DEVELOPER_DIR=%s\n' "$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          home=$(mktemp -d "$RUNNER_TEMP/ios-slim.XXXXXX")
+          printf 'IOS_SLIM_HOME=%s\n' "$home" >> "$GITHUB_ENV"
+          printf '%s\n' '{"idle": 0, "free": 0}' > "$home/config.json"
+      - run: bench/plain.sh "$ROUNDS"
+        env:
+          ROUNDS: ${{ inputs.rounds }}
+          KINDS: ${{ inputs.kinds }}
+      - run: cat bench/results/plain-*/{mac,runs,result}.txt >> "$GITHUB_STEP_SUMMARY"
+        if: always()
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs
+          path: bench/results/
