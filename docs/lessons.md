@@ -21,6 +21,7 @@ Most of this happened as one private app's suite, 250 to 300 tests on one shared
 |---|---|---|
 | **Taps** | | |
 | Tap once nothing on the screen moves | A spinner in one corner held up taps in another: 348 of 1,554 taps of the private app's 353 UI tests waited the full 0.3 s | [Ask about the place of the tap](how-it-works.md#tap-when-the-button-is-still): 74 of 1,501, and 96 s of settling in place of 185 |
+| Watch for movement only once the button's place is known | Finding it takes tens of ms. A button that jumped up to 65 ms after `tap()` began was missed in 28 of 84 taps. In the private app 7 of ~1,570 taps found their button had moved by then | The app notes where everything is before XCTest looks, and compares: 0 of 84 |
 | Tap again if the button had been covered | A test that wanted one tap got two, and failed | [Wait until it is clear](how-it-works.md#waiting-for-a-covered-button), then tap once |
 | Don't send a tap at something covered | XCTest waited for its event and failed the test after 5 s | Delay an event, never swallow one |
 | Look at the button alone until it is clear | One element's snapshot knows nothing of what is over it | Look at the whole screen |

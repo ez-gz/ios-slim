@@ -306,8 +306,8 @@ Something absent still costs a full walk. A tap on a query with two matches stil
 
 A tap on a button that is still sliding is lost. XCTest's slow waits hide this. A fixed pause of 0.3 s works, and is nearly always too long. So the
 test asks the app about the point that XCTest is about to tap, after any scroll. The app answers when what is drawn there has been the same for three
-frames, ~50 ms. A spinner in another corner no longer holds a tap up. But if anything on the screen has moved meanwhile, XCTest first looks where the
-button is now.
+frames, ~50 ms. A spinner in another corner no longer holds a tap up. But if anything on the screen has moved since the test
+began to look for the button, XCTest first looks where it is now.
 
 The test waits 0.3 s at most, or 1.5 s for a sheet, a push, the keyboard, or a list that coasts under the finger. Where the app and XCTest may count
 from different corners, in landscape or in a part of an iPad's screen, the whole screen has to be still. So it does for `isHittable`: XCTest fails the
