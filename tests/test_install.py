@@ -36,7 +36,7 @@ class Install(Sandbox):
         with redirect_stdout(io.StringIO()) as out:
             self.assertEqual(install.install(self.doctor), 1)
         self.assertRegex(out.getvalue(), rf'doctor done\n.*{self.link}.*~/.zshenv:\nexport PATH="\$HOME/.local/bin:\$PATH"\n\Z')
-        self.assertIn("Run iOS tests with `ios-slim test`", out.getvalue())
+        self.assertIn("run iOS tests with `ios-slim test`", out.getvalue())
         self.assertFalse((self.user / ".zshenv").exists())
         self.assertEqual(self.link.resolve(), install.COMMAND)
         self.assertFalse(self.claude.exists())

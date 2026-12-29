@@ -26,8 +26,8 @@ WindowGroup {
 }
 ```
 
-In UIKit, React Native or Flutter, call `SlimReset.listen { ... }` from the scene or app delegate. Rebuild the root view controller there, or call
-your JS or Dart reset over a bridge or method channel.
+In UIKit, React Native or Flutter, call `SlimReset.listen { ... }` from the scene or app delegate. Rebuild the root view controller there, as the
+example in the file does, or call your JS or Dart reset over a bridge or method channel.
 
 **Without ios-slim:** keep one `XCUIApplication` running for a whole class, and call a debug reset from `setUp()`, through a URL or a hidden button.
 
@@ -40,7 +40,8 @@ a global keeps the first test's values.
 - **To see whether the reset is at fault:** `ios-slim test --without session` launches the app for each test.
 - **To test a real launch:** launch a second time in the test, or call `app.terminate()` before `launch()`.
 
-If the app is still launched each time, see [troubleshooting](troubleshooting.md#the-app-is-launched-for-each-test-though-you-use-slimreset).
+Each run says how many tests started over. Too few?
+See [troubleshooting](troubleshooting.md#the-app-is-launched-for-each-test-though-you-use-slimreset).
 
 ## Start in the state the test is about
 
@@ -84,6 +85,9 @@ Stop animations without an end, such as pulsing dots, in every kind of app. XCTe
 
 A `sleep` costs its whole time in every run and still fails on a busy Mac. A timeout of 10 s costs nothing once the element is there. XCTest's
 `waitForExistence` looks about once a second. ios-slim makes it and `waitForNonExistence` look as soon as the screen changes.
+
+**Wait for each element you read.** `.exists`, `.label` and `.count` look once. Right after a wait for something else, or after a tap, the rest of the
+screen may not be there yet, and the faster the wait, the more often. With ios-slim a wait for what is already there costs one look.
 
 **Turn a wait for a value into a wait for an element.** `XCTNSPredicateExpectation` looks once a second, and ios-slim doesn't change that. Put the
 value in the query:
@@ -220,7 +224,8 @@ you.
 
 **For a flaky test:**
 
-1. Read the text file after `on the screen then:`, and look at the `.png` beside it, before you run anything again.
+1. Read the text file after `on the screen then:`, and look at the `.png` beside it, before you run anything again. The text
+   lists hidden elements too.
 2. Measure how often it fails: `ios-slim test Target/Class/test --repeat 20` prints `failed N of 20`.
 3. Find out [whether it is ios-slim](troubleshooting.md#is-it-ios-slim).
 4. Fix the cause: a screen that moves, data left behind, a missing wait, or a bug in the app. Don't add a sleep or a retry.

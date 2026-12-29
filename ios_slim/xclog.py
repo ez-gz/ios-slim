@@ -30,6 +30,7 @@ class Log:
         self.crashed, self.classes, self.costs = [], {}, {}   # classes: how many tests each has
         self.target = None    # the bundle whose tests are running: an Objective-C test's own line doesn't name it
         self.lost = []        # taps the app says did nothing: (test, what the library did about it)
+        self.started_over = self.not_over = 0   # tests for which the app did so instead of being launched, or tried to
         self.gave_way = self.unshared = self.unordered = False
         self.loaded = False   # ios-slim's library is in the test runner, and has said by now if it can't share classes
         self.swift_failed = False
@@ -177,6 +178,10 @@ class Log:
             self.loaded = True
         elif line.startswith("ios-slim: lost tap, "):
             self.lost.append((self.test or "?", line.partition(", ")[2]))
+        elif line == "ios-slim: the app started over":
+            self.started_over += 1
+        elif line.startswith("ios-slim: the app didn't start over"):
+            self.not_over += 1
         elif line == "ios-slim: gave way":
             self.gave_way = True
         elif line == "ios-slim: can't share classes":
@@ -237,11 +242,12 @@ def why_stop(log, quiet, bundles, stall, silence, swift=0):
 
 def build_errors(text):
     """The errors of a build, each once, the first ones first."""
-    seen = []
-    for line in text.splitlines():
-        if re.match(r"^(/|\S+: )?.*\b(error|fatal error):", line) and line not in seen:
-            seen.append(line)
-    return seen
+    seen = {}
+    for line in map(str.strip, text.splitlines()):
+        # Below an error Swift draws the code, with a | on its left, and says the error again in there.
+        if re.search(r"\b(error|fatal error):", line) and not re.match(r"\d*\s*\|", line):
+            seen[line] = True
+    return list(seen)
 
 
 def merged_state(logs):

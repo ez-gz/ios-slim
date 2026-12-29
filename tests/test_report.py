@@ -1,7 +1,7 @@
 import json, time
 from xml.etree import ElementTree
 
-from support import Command, until
+from support import Command, ROOT, until
 
 
 class TestReport(Command):
@@ -122,7 +122,7 @@ class TestReport(Command):
         self.work.mkdir()
         (self.work / "failed").write_text("Unit/Shelf/holds()\n")
         _, out = self.finish(self.launch("late-result", "--failed"))
-        self.assertIn("couldn't check", out)
+        self.assertRegex(out, r"couldn't check .* \(KeyError\)\. The result still counts")
         self.assertEqual(self.failures(), [])
         self.finish(self.launch("late-result", "Unit/Shelf"))
         _, out = self.finish(self.launch("late-result", "Unit/Shelf/missing()"), 1)
@@ -173,9 +173,33 @@ class TestReport(Command):
     def test_only_failed_with_nothing_on_record(self):
         self.ends(self.launch("pass", "--failed"), 2, r"not run \(no failures on record here; run .*\)")
         self.finish(self.launch("pass", "UI"))
-        self.ends(self.launch("pass", "--failed"), 2, r"not run \(no failures on record here: the last complete run passed; run .*\)")
+        self.ends(self.launch("pass", "--failed"), 2, r"not run \(no failures on record here: the last complete run with the project's own settings passed; run .*\)")
         self.finish(self.launch("exit", "UI"), 1)
         self.ends(self.launch("pass", "--failed"), 2, r"not run \(no failures on record here; run .*\)")
+
+    def test_a_trial_changes_nothing_for_failed(self):
+        trials = (("--without", "waits"), ("--without", "all,slim"), ("--animations", "off"))
+        self.finish(self.launch("pass", "UI"))
+        for trial in trials:
+            _, out = self.finish(self.launch("fail", "UI", *trial), 1)
+            self.assertIn("\na trial, not with the project's own settings", out)
+            self.assertNotIn("only those again", out)
+        self.ends(self.launch("pass", "--failed"), 2, r"not run \(.*: the last complete run with .* passed; .*\)")
+        self.finish(self.launch("fail", "UI"), 1)
+        for trial in trials:
+            self.finish(self.launch("pass", "--failed", *trial))
+            self.assertEqual(self.failures(), ["UI/Alpha/testTwo"])
+        _, out = self.finish(self.launch("pass", "--failed", "--without", "speed", "--animations", "on"))   # as the project has it
+        self.assertEqual((self.failures(), "a trial" in out), ([], False))
+
+    def test_how_many_tests_started_over(self):
+        _, out = self.finish(self.launch("over", "UI"))
+        self.assertIn("\nstarted over instead of launching: 1 of 2 UI tests\n", out)
+        _, out = self.finish(self.launch("not-over", "UI"))
+        self.assertRegex(out, r"""\nstarted over instead of launching: 0 of 2 UI tests\. For 1 the app didn't manage to: search \S+/lane-\*\.log for "didn't start over"\n""")
+        said = (ROOT / "inject/runner/Session.swift").read_text()
+        for line in ("the app started over", "the app didn't start over"):
+            self.assertIn(f'print("ios-slim: {line}', said)
 
     def test_how_far_it_is_after_a_minute_without_a_word(self):
         self.settings(timeout=3)

@@ -16,7 +16,7 @@ Each run prints its folder, `.ios-slim/runs/<run>`. The last ten are kept. N is 
 | File | What |
 |---|---|
 | `result.json`, `junit.xml` | Every test's state, time and errors. Missing if the run was stopped |
-| `failures/` | What was on the screen: text and picture. Only if something failed or stalled |
+| `failures/` | What was on the screen. The text lists hidden elements too, the picture shows what is visible. Only if something failed or stalled |
 | `lane-N.log` | What `xcodebuild` said |
 | `lane-N.env.log` | What your `lane.up` said |
 
@@ -69,7 +69,12 @@ Every wait ends by itself. Starting again gains nothing.
 
 ## A test fails
 
-`ios-slim test Target/Class/test --without all` runs it nearly as Xcode would. If it passes there, see [Is it ios-slim?](#is-it-ios-slim).
+`ios-slim test Target/Class/test --without all` runs it nearly as Xcode would. If it passes there, look at the line that failed first.
+
+**It reads `.exists`, `.label` or `.count` right after a wait or a tap.** Probably the commonest cause. Waits and taps return sooner with ios-slim, and
+sooner still with animations off, so the rest of the screen may not be there yet. Wait for each element with
+`waitForExistence`, and for a text or a number [as an element that has it](fast-tests.md#wait-for-what-you-need-never-sleep). If it is
+something else, see [Is it ios-slim?](#is-it-ios-slim).
 
 **The log's last summary says 0 failures, but `RESULT: failed`:** believe `RESULT`. After a crash XCTest starts again, and that summary is only about
 what came after. Crash reports are in `~/Library/Logs/DiagnosticReports`.
@@ -81,6 +86,7 @@ what came after. Crash reports are in `~/Library/Logs/DiagnosticReports`.
 | Fails alone, or with `--backwards` or `--share tests` | It needs data that an earlier test made. Let it make its own |
 | Passes with `--lanes 1` | Simulators share a backend, account, port or `/tmp` file. One for each with `lane.up`, or `"lanes": 1` |
 | Passes with `--without session` | Your `SlimReset` leaves something behind: a cache, the keychain, files, a `static let` |
+| The same, and the reset is complete | A race in the app that the 6 s of a launch had hidden, such as a second load that replaces what is on the screen. Fix the app: a quick user meets it too |
 | Fails now and then in every way | [Timing](fast-tests.md#finding-what-is-slow-and-fixing-flakes) |
 
 ### A tap does nothing
@@ -95,16 +101,14 @@ The failure's text file begins with the last taps. In `lane-N.log`:
 
 ### The app is launched for each test though you use `SlimReset`
 
-Look for `the app didn't start over` in `lane-N.log`. A start-over that worked says nothing, so silence alone doesn't mean that it is missing: see
-whether `--costs` counts ~6 s for each `launch`.
+The report says `started over instead of launching: 13 of 14 UI tests`. The first on each simulator is always launched. So is an app that crashed, and
+whatever a test launches a second time or after `app.terminate()`.
 
-| Log | Why |
+| It says | Why |
 |---|---|
-| Nothing | `.slimResets` isn't on the root view, the build has no `DEBUG`, or `session` is in `without` |
-| `(not heard)` | The main thread didn't answer for 8 s |
-| `(heard)` | It took more than 17 s, a sheet didn't close in 5 s, or the app has a second window |
-
-A second `launch()` in a test, or one after `app.terminate()`, is always a real one.
+| No such line | `.slimResets` isn't on the root view, or `SlimReset.listen` isn't called; the build has no `DEBUG`; `session` is in `without`; or no simulator ran a second UI test |
+| `didn't manage to`, and `(not heard)` in `lane-N.log` | The main thread didn't answer for 8 s |
+| The same with `(heard)` | It took more than 17 s, a sheet didn't close in 5 s, or the app has a second window |
 
 ### It tests old code, or builds every time
 
@@ -144,7 +148,8 @@ A `PROBLEM` fails the run even if every test that ran passed.
 
 ## Is it ios-slim?
 
-If a test passes with `--without all` and fails without it, leave out one part at a time:
+If a test passes with `--without all` and fails without it, first see whether [it lacks a wait](#a-test-fails): it then passes without `waits` or with
+animations on, and still the test is wrong. Otherwise leave out one part at a time. `--failed` forgets nothing meanwhile: these runs are trials.
 
 | `--without` | What it turns off |
 |---|---|
@@ -154,6 +159,7 @@ If a test passes with `--without all` and fails without it, leave out one part a
 | `session` | Starting the app over instead of launching it |
 | `speed` | Faster answers from the Swift runtime, no typing statistics, no accessibility in the test runner |
 | `slim` | Turning off iOS services (restarts the simulator if they were off) |
+| none, but `--animations on` | `"animations": "off"`, if the project has it: screens are there at once, and taps don't wait for them to slide |
 
 **`--without all` still uses a slim simulator.** `--without all,slim` doesn't, and is as close to Xcode as ios-slim gets. If it fails there too, run
 `xcodebuild test` on a simulator of your own before you say whose fault it is.
@@ -183,7 +189,7 @@ The tests still count, most of them are only slower. Please report the line.
 - **`the libraries that make tests faster don't build with this Xcode`:** the run goes on without them, on one simulator.
 - **`could not check it, so it stays off`:** the speed library. The next run tries again.
 - **`and stays off, until you delete`:** the speed library failed its check with this iOS. Leave it off.
-- **`couldn't check the full Swift Testing names`:** a misspelled suite may go unnoticed if another has a test of that name.
+- **`couldn't check the full Swift Testing names`:** the result counts, but a misspelled suite may go unnoticed if another has a test of that name.
 
 To check the waiting, run `IOS_SLIM_CHANGES=audit ios-slim test` and look for `changes audit: MISSED` in `lane-N.log`. A few are normal (2 of 272
 here, both system alerts). With many, use `--without waits` and report it.

@@ -142,7 +142,7 @@ def for_testing(root, settings, work, say):
         with open(work + "/build.log", errors="replace") as f:
             text = f.read()
         for line in xclog.build_errors(text)[:20] or text.splitlines()[-15:]:
-            print(line.replace("/^src", root)[:300])
+            print(line.replace("/^src", root))   # whole: xcodebuild names the target at the end
         raise BuildFailed(f"(build, {time.time() - start:.0f} s). All of it: {os.path.relpath(work)}/build.log")
     path = select_plan(root, settings, which, made)
     with open(stamp, "w") as f:

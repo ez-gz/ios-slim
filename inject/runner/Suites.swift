@@ -224,7 +224,7 @@ final class Observer: NSObject, XCTestObservation {
             // A button tapped without effect: did the tap arrive, and who took it?
             text += String(format: "The app's last taps (now %.3f):\n", Date().timeIntervalSince1970) + (Shared.read("taps.log") ?? "none") + "\n\n"
             let app = XCUIApplication()
-            text += app.state == .runningForeground ? app.debugDescription : "The app was not in front: it crashed or was closed. See the .png."
+            text += app.state == .runningForeground ? "Hidden elements are listed too; the .png shows what is visible.\n" + app.debugDescription : "The app was not in front: it crashed or was closed. See the .png."
             try? text.write(to: base.appendingPathExtension("txt"), atomically: true, encoding: .utf8)
             try? XCUIScreen.main.screenshot().pngRepresentation.write(to: base.appendingPathExtension("png"))
         }

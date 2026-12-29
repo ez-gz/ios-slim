@@ -261,7 +261,7 @@ def options(arguments):
                                 epilog=f"A project's settings are in its {config.FILE}. Each is explained in\n{os.path.abspath(config.__file__)}",
                                 formatter_class=argparse.RawDescriptionHelpFormatter)   # the other one breaks a long path in two
     p.add_argument("tests", nargs="*", metavar="TEST", help="Target, Target/Class or Target/Class/test; all of them without")
-    p.add_argument("--failed", action="store_true", help="only what is still failing")
+    p.add_argument("--failed", action="store_true", help="only what is still failing. A run with --without, or with --animations other than the project's, is a trial and doesn't change which those are")
     p.add_argument("--lanes", type=int, help="at most this many simulators")
     p.add_argument("--repeat", type=int, help="each test this many times, to see how often one fails")
     p.add_argument("--without", default="", metavar="PARTS", help=f"leave out parts of what makes tests faster: {', '.join(xctestrun.PARTS)} (then every iOS service is on). `all`: as Xcode would run the tests, on one slim simulator; `all,slim` is closest to Xcode")
@@ -277,9 +277,11 @@ def options(arguments):
     if args.failed and args.tests:
         p.error(f"--failed picks the tests itself; leave out {' '.join(args.tests)}")
     root, settings = config.project()
+    own = set(settings["without"]), settings["animations"]
     settings["animations"], settings["plan"] = args.animations or settings["animations"], args.plan or settings["plan"]
     settings["share"] = args.share or settings["share"]
     settings["without"] = settings["without"] + [w for w in args.without.split(",") if w]
+    args.trial = own != (set(settings["without"]), settings["animations"])   # its verdict isn't about the project's own runs
     wrong = [w for w in settings["without"] if w not in [*xctestrun.PARTS, "all"]]
     if wrong:
         p.error(f"no part called {', '.join(wrong)} to leave out; there are {', '.join(xctestrun.PARTS)} and all")
@@ -303,7 +305,8 @@ def test(arguments):
     if args.failed:
         args.tests = report.read_failed(report.failed_file(work, settings["plan"]))
         if not args.tests:
-            sys.exit(f"no failures on record here{': the last complete run passed' if report.last_passed(work, settings['plan']) else ''}; run the classes you changed, or everything")
+            passed = ": the last complete run with the project's own settings passed" if report.last_passed(work, settings["plan"]) else ""
+            sys.exit(f"no failures on record here{passed}; run the classes you changed, or everything")
     subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
     path = build.for_testing(root, settings, work, say)
     found = [t for _, t in xctestrun.read_targets(path)]

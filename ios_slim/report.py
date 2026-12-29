@@ -88,15 +88,18 @@ class Results:
         lost = [tap for log in self.logs for tap in log.lost]
         # The files first: whoever stops us while we talk has them.
         with open(self.folder + "/result.json", "w") as f:
-            json.dump({"ok": ok, "plan": plan.settings["plan"], "seconds": round(wall, 1), "waited": round(self.start - self.joined, 1),
+            json.dump({"ok": ok, "plan": plan.settings["plan"], "trial": plan.args.trial, "seconds": round(wall, 1), "waited": round(self.start - self.joined, 1),
                        "lanes": lanes_used, "problems": self.problems, "retried": self.retried, "lost": lost, "unfit": sorted(self.unfit),
                        "tests": {n: {"state": s, "seconds": round(seconds.get(n, 0), 2), "errors": totals.errors.get(n, []), "evidence": totals.evidence.get(n),
                                      **(dict(zip(("failures", "rounds"), rounds.get(n, (0, 0)))) if plan.args.repeat else {})}
                                  for n, s in sorted(state.items())}}, f, indent=1)
         self.junit(plan.settings["scheme"], totals)
         self.summary(plan, totals, lanes_used, bad, lost, wall, folder)
-        if still and not ok:
-            print("only those again: ios-slim test --failed" + (f" --plan {plan.args.plan}" if plan.args.plan else ""), flush=True)
+        again = "ios-slim test --failed" + (f" --plan {plan.args.plan}" if plan.args.plan else "")
+        if still and plan.args.trial:
+            print(f"a trial, not with the project's own settings: `{again}` still runs what failed with those", flush=True)
+        elif still and not ok:
+            print("only those again: " + again, flush=True)
         return 0 if ok else 1
 
     def summary(self, plan, totals, lanes_used, bad, lost, wall, folder):
@@ -126,6 +129,11 @@ class Results:
             print(f"stalled once and passed the second time: {', '.join(self.retried)}")
         if lost:
             print("taps the app lost:" + "".join(f"\n  {name}: {what[:200]}" for name, what in lost[:10]))
+        over, not_over = (sum(getattr(log, name) for log in self.logs) for name in ("started_over", "not_over"))
+        if over or not_over:
+            ran = sum(n for name, (_, n) in rounds.items() if name.split("/")[0] in plan.ui_targets and state.get(name) != "skipped")
+            print(f"started over instead of launching: {over} of {ran} UI tests"
+                  + (f". For {not_over} the app didn't manage to: search {folder}/lane-*.log for \"didn't start over\"" if not_over else ""))
         if self.unfit:
             print(f"these speedups don't fit this Xcode or iOS and were left out: {', '.join(sorted(self.unfit))}. Please report it: {config.ISSUES}")
         top = sorted(seconds.items(), key=lambda kv: -kv[1])
@@ -179,9 +187,11 @@ class Results:
     def remember(self, plan, state, whole=False):
         """What is still failing, for --failed: a pass takes a test off the list. While the tests run, those that are running
         are on it too, because a run that is killed says nothing more. `whole`: nothing cut the run short, so what was asked
-        for by name and isn't in `state` is no test any more."""
+        for by name and isn't in `state` is no test any more. A trial changes nothing."""
         path, named = failed_file(self.work, plan.settings["plan"]), plan.unit + plan.ui
         bad, had = {n for n, s in state.items() if s in ("failed", "started")}, read_failed(path)
+        if plan.args.trial:
+            return bad.union(had)
         still = {t for t in had if state.get(t) not in ("passed", "skipped") and not (whole and t in named)} | {n for n in bad if "/" in n}
         if any("/" not in n for n in bad):   # Swift Testing doesn't say where a test is: its whole target runs again
             still |= {t for t in named if t.split("/")[0] in plan.swift}
@@ -206,10 +216,10 @@ def read_failed(path):
 
 
 def last_passed(work, plan):
-    """Whether the last run of this plan that came to its end did."""
+    """Whether the last run of this plan that came to its end did, trials aside."""
     for name in sorted(config.list_dir(work + "/runs"), reverse=True):
         with contextlib.suppress(OSError, ValueError):
             with open(f"{work}/runs/{name}/result.json") as f:
                 result = json.load(f)
-            if result.get("plan") == plan:
+            if result.get("plan") == plan and not result.get("trial"):
                 return result["ok"]
