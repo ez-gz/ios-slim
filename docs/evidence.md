@@ -5,8 +5,8 @@ For a skeptic, and for whoever adds a measurement. The comparison that matters m
 [How ios-slim works](how-it-works.md#every-technique) says what each part does.
 
 - **Unless it says GitHub, a time is from one Mac:** M1 Max (8 fast and 2 slow cores), 32 GB, Xcode 27.3, iOS 27.2 simulators.
-- **One app was timed with this code,** the demo in `examples/Demo`, made with SwiftUI and once more with UIKit. Times of the *private app* are from
-  the older scripts that ios-slim grew out of, mostly one run each way while other work ran on the Mac. Read a few percent there as noise.
+- **Mostly one app was timed with this code,** the demo in `examples/Demo`, made with SwiftUI and once more with UIKit. Times of the *private app* are
+  from the older scripts that ios-slim grew out of, mostly one run each way while other work ran on the Mac. Read a few percent there as noise.
 - **Test time** is the sum of the tests' own durations. **Wall time** is what passes on a clock.
 
 ## Against plain Xcode
@@ -48,6 +48,28 @@ The scheme `DemoUIKit` has the same screens without SwiftUI, and runs the same 1
 | … with `"animations": "off"` and `kit/SlimReset.swift` in the app | 28, 27, 27 s | 27 s | 5.6 times |
 
 Unchanged it gains less than the SwiftUI app, probably because the faster answers about conformance help SwiftUI most.
+
+## Three agents, three apps
+
+What several coding agents on one Mac get. Three start their tests at the same moment, each in its own copy of another app: the demo, the demo in
+UIKit, and 19 tests of `examples/Controls`. `bench/agents.sh` ran every way three times in turns on 2026-12-29, after one run each that doesn't
+count. No test failed in any of these runs. Average seconds until an agent has its result:
+
+| | SwiftUI demo | UIKit demo | Controls | All three | The last one |
+|---|---|---|---|---|---|
+| `xcodebuild test`, a simulator each | 182 | 159 | 372 | 237 | 372 |
+| … on slim simulators | 166 | 151 | 341 | 219 | 341 |
+| `ios-slim test`, nothing changed in the projects | 113 | 110 | 186 | 136, 1.7 times as fast | 186 |
+| … with `"animations": "off"`, and the reset in both demos | 31 | 29 | 104 | 55, 4.3 times as fast | 104 |
+
+- **A simulator each is what a tool gives that only lends simulators,** and slim ones are what simslim makes. Neither tool ran here: the first two
+  rows are `xcodebuild` on such simulators, without the time those tools need themselves.
+- **Controls gains less** because it has no `kit/SlimReset.swift` and is launched for each test, as most projects are at first.
+- **When nobody shares the simulators out,** agents end up on the same one. All three on one simulator with `xcodebuild test`: 25 of 45 UI tests
+  failed, and 27 the second time, because the apps push each other off the screen. Every one of them passes alone.
+
+Three simulators as Xcode makes them load a Mac for a long time after their first boot: about 390 of their services were waiting for the two slow
+cores. The three slim ones, idle at that moment, had none. All six were on during every run. Another project ran one short test in the second round.
 
 ## Step by step, on the same simulator
 
@@ -146,10 +168,12 @@ log](https://github.com/ez-gz/ios-slim/actions/runs/52468313714/job/162313611728
 
 ## What is not proven
 
-- **That it is faster on a Mac, Xcode or iOS not named here,** or, with this code, in any app but the demo.
+- **That it is faster on a Mac, Xcode or iOS not named here,** or, with this code, in any app but the examples.
 - **What it gains in a large suite.** The private app's numbers are from the older scripts, not from this code.
 - **That it finds every bug that plain Xcode finds.** [The check](#does-it-find-the-same-bugs) is 17 patches in one small app, run once each. A bug
   that shows up one time in twenty, or in a slow backend, isn't among them.
+- **How it does beside other tools that share or slim simulators.** [Three agents](#three-agents-three-apps) were timed on such simulators, not with
+  the tools themselves.
 - **How it compares with Xcode's own parallel testing in a long suite.** Measured only with the demo's 14 tests.
 - **What each part gains alone** over plain XCTest. `--without` makes it easy to measure; nobody has.
 - **That tests are less flaky, or more.** Nobody counted before and after.

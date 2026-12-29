@@ -1,6 +1,8 @@
 # ios-slim
 
-Makes your existing iOS UI tests run faster, and lets all your coding agents share one Mac's simulators.
+Runs the iOS UI tests you already have **up to 6 times as fast**, and lets all your coding agents share one Mac's simulators.
+
+On the demo app that is 1.7 times with nothing changed in your project, and 6.3 times with a setting and one file added to the app.
 
 <p align="center"><img width="400" src="docs/images/side-by-side.gif" alt="Two simulators side by side run the same 14 tests. ios-slim test is done after 30 s, xcodebuild test after 170 s."></p>
 
@@ -16,6 +18,9 @@ side is the fourth bar: animations are off, and the app resets itself instead of
   the app. They cut the waiting that XCTest does between two steps.
 - **For the fourth,** put `{"animations": "off"}` into `.ios-slim.json` and [one file](kit/SlimReset.swift) into your app, and write a function that
   clears what the app remembers. What that misses leaks into the next test. In a release build the file does nothing.
+- **Several agents at once, each on its own app:** three that started together had their results after 55 s on average, instead of 237 s with
+  `xcodebuild test` and a simulator each. Two of the three apps could reset themselves. With nothing changed in any it was 136 s. When all three
+  used one simulator without a queue, more than half of the tests failed. [How that was measured](docs/evidence.md#three-agents-three-apps).
 - **It still finds the bugs.** Of [11 planted in the demo](docs/evidence.md#does-it-find-the-same-bugs), it found 10, and Xcode's timing 11. The
   other is a button whose first tap does nothing: ios-slim taps again, says so in its report, and the test passes.
 - **It handles the usual controls.** [71 tests](docs/evidence.md#does-it-handle-every-control) of menus, pickers, swipes, sheets and drags, in UIKit
@@ -23,8 +28,7 @@ side is the fourth bar: animations are off, and the app resets itself instead of
 - **A few tests may need a fix.** One that reads `.exists`, `.label` or `.count` right after a tap can fail here, because the tap returns sooner. It
   needs a `waitForExistence`.
 
-On one simulator that is 1.7 times as fast as Xcode with nothing changed, and 6 times with both changes. On [GitHub's
-Macs](docs/evidence.md#another-mac-githubs), with their 3 cores, it is 1.2 and 2.6 times. [The same app made with
+On [GitHub's Macs](docs/evidence.md#another-mac-githubs), with their 3 cores, it is 1.2 and 2.6 times instead of 1.7 and 6.3. [The same app made with
 UIKit](docs/evidence.md#the-same-app-in-uikit) gains 1.3 and 5.6 times. It is one small app, though: tests that wait little gain less, and nobody has
 timed React Native or Flutter. [How it was measured, and what is not proven](docs/evidence.md).
 
@@ -91,7 +95,19 @@ and a tap that the app says was lost is made again. The report names both.
 
 [How it works](docs/how-it-works.md) has every technique with what it gained, and why you can trust a pass.
 
-## When to use something else
+## Next to other tools
+
+What each says it does, read in December 2026. None of the others was timed here. No other tool we found does both of the first two columns.
+
+| | Makes XCUITests you have faster | Shares a Mac between agents | It needs |
+|---|---|---|---|
+| **ios-slim** | Yes: the waits, the launches, several simulators | Yes: a fair queue for simulators and builds | A git clone, no server |
+| [Simlock](https://github.com/callstackincubator/simlock) | No, it lends a device to your own command | Yes, also Android, phones and several Macs | Node, and a service in the background |
+| [simslim](https://github.com/MobAI-App/simslim) | No, it makes simulators take less memory | No queue, but more simulators fit | Homebrew or Go |
+| [Marathon](https://github.com/MarathonLabs/marathon), [Mendoza](https://github.com/Subito-it/Mendoza) | With more simulators, or more Macs | No | A configuration; Marathon also Java 17 |
+| [EarlGrey](https://github.com/google/EarlGrey) | It waits for the app itself, in tests written for it | No | Its own API in your tests |
+
+**Use something else** in these cases:
 
 | You have | Use |
 |---|---|
