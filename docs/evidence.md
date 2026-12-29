@@ -105,6 +105,25 @@ are odd but not wrong, so nothing should fail there. The first line of each patc
 - **`good-covered-2-s`, a false alarm of both:** XCTest says that the button can be hit, though a SwiftUI view covers it. ios-slim
   [waits for a covered button](how-it-works.md#waiting-for-a-covered-button) only if XCTest sees that it is covered.
 
+## Does it handle every control?
+
+`examples/Controls` has 63 screens and 71 UI tests of common controls and gestures, in UIKit and SwiftUI: menus, pickers, sliders, steppers, swipe
+actions, sheets, popovers, pull to refresh, drag and drop. Each screen counts what happened, so a tap that is lost or made twice shows. One simulator,
+2026-12-29, one run each, launching the app for every test:
+
+| | Passed | The tests took |
+|---|---|---|
+| Xcode's timing (`--without all`) | 64 of 71 | 1,168 s |
+| ios-slim, nothing changed | the same 64 | 680 s |
+| … with `"animations": "off"` | 63 | 630 s |
+| … after the repairs below | 71 | 585 s |
+
+**Unchanged, nothing failed that passes with Xcode.** The seven were faults of the tests, such as a stepper stretched so wide that "Increment" was
+over an empty place. Repaired, they passed all three ways.
+
+**With the animations off both slider tests failed, and that was ios-slim's fault:** on iOS 27 a slider reports the end of a drag at the end of an
+animation. The animations are on now while a finger is on a slider, and for a second after. 12 of 12 passed since.
+
 ## Another Mac: GitHub's
 
 GitHub's `macos-26` runner is a virtual Mac with 3 cores and 7 GB, with Xcode 26.6 and iOS 26.5. The same script ran there twice on 2026-12-29, three
@@ -227,6 +246,9 @@ long as on two.
 **The sixth isn't worth it.** Two runs each in turns, 2026-12-29, 355 tests, nothing else on the Mac: 5 took 349 and 347 s, 6 took 325 and 330 s. That
 is 6% less, but of all four runs with six on that day three had a failure by chance, and of four with five none. The limit was the CPU, 88% busy with
 five and 95% with six. Memory wasn't: 39% was free at the lowest.
+
+**With many small jobs the fifth is worth more.** The 655 jobs that several agents gave the older scripts' queue in a day, played back: 287 minutes of
+waiting with four simulators, 27 with five, 3 with six.
 
 So on 8 fast cores four is the safe default, and `{"lanes": 5}` in `~/.cache/ios-slim/config.json` is worth a try if nobody works on the Mac
 meanwhile.

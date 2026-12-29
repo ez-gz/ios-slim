@@ -18,6 +18,8 @@ side is the fourth bar: animations are off, and the app resets itself instead of
   clears what the app remembers. What that misses leaks into the next test. In a release build the file does nothing.
 - **It still finds the bugs.** Of [11 planted in the demo](docs/evidence.md#does-it-find-the-same-bugs), it found 10, and Xcode's timing 11. The
   other is a button whose first tap does nothing: ios-slim taps again, says so in its report, and the test passes.
+- **It handles the usual controls.** [71 tests](docs/evidence.md#does-it-handle-every-control) of menus, pickers, swipes, sheets and drags, in UIKit
+  and SwiftUI, pass with it as they do with Xcode's timing.
 - **A few tests may need a fix.** One that reads `.exists`, `.label` or `.count` right after a tap can fail here, because the tap returns sooner. It
   needs a `waitForExistence`.
 

@@ -38,12 +38,15 @@ Most of this happened as one private app's suite, 250 to 300 tests on one shared
 | Close a page with XCTest's fast drag | 0 of 12: iOS judges a drag by its first movement | Start with 16 points and a rest: 12 of 12 |
 | **Looks and waits** | | |
 | Reuse a look if nothing was laid out since | 4 of 346 answers were wrong, to save 4 to 7% at most | Use that signal only for *when* to look |
+| Keep the tree of elements for the length of one look | Reading the whole tree got 10 to 12% faster, a run ~1% | Not worth it |
 | Ask for accessibility attributes in groups | Right in all of 12,600 comparisons, and ~1 s saved in 25 | Not worth one more private method |
 | Wait until the app has no timer left before checking that something does *not* appear | Analytics every 30 s and an Undo that stays for a while: up to 14 s a check | Ignore timers of 30 s and more, and let a check say how far ahead it looks |
 | Launch again if the app hasn't started over in 8 s | A busy app did its setup twice, ~14 s each, three times in a run | The app says at once that it heard, and then gets longer |
 | One time limit for the whole run | At 900 s it cut off healthy tests as the suite grew | 20 to 30 s of silence means stuck |
 | Leave Xcode's debug checkers out of the test runner | It started in 2.8, 2.6, 3.4 s without them, 2.8, 2.5, 3.6 s with | |
 | Turn off the input service's work for each tap | A few percent of one core | |
+| **Builds** | | |
+| Speed up `SwiftEmitModule`, 8.2 of the 17 s after changing one line of the private app | In the iOS 27 SDK `@State` is a macro, and all 550 are expanded again. With other flags 0.45 s, but Xcode can't set them for that step alone | Not solved |
 | **Simulators** | | |
 | Turn off `sleepd` | The home screen asked for it 1,000 times a second: a core, and another for the log lines | Leave it on |
 | Turn off `gamed` | Xcode asks for it at each launch, and waited 10 s | Leave it on |

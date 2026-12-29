@@ -80,6 +80,9 @@ RootView().transaction {
 }
 ```
 
+**Your own pauses stay.** Neither switch reaches a timer or a display link. When the private app's own pauses became brief under a launch argument,
+one class went from 225 to 182 s.
+
 Stop animations without an end, such as pulsing dots, in every kind of app. XCTest may never see it go idle.
 
 ## Wait for what you need, never `sleep`
@@ -100,7 +103,8 @@ XCTAssertTrue(count.waitForExistence(timeout: 10))
 
 **Don't wait for something that shouldn't come.** `XCTAssertFalse(x.waitForExistence(timeout: 10))` takes 10 s whenever it passes.
 `a.waitForExistence(timeout: 15) || b.exists` takes 15 s when only `b` is there. One class that did this twice took a tenth of the private app's time.
-Wait for a sign that loading is over, then look once. If a screen has no such sign, add one: people wait for it too.
+Later, 34 s of each run were still time-outs that ran in full every time. Wait for a sign that loading is over, then look once. If a screen has no
+such sign, add one: people wait for it too.
 
 ```swift
 XCTAssertTrue(app.staticTexts["noBooks"].waitForExistence(timeout: 10))
