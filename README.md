@@ -71,8 +71,8 @@ only those again: ios-slim test --failed
 RESULT: failed
 ```
 
-The last line is `RESULT: passed` only if no test you asked for failed or went missing. A test that stalls gets a second try, and a tap that the app
-says was lost is made again. The report names both.
+The last line is `RESULT: passed` only if no test you asked for failed or went missing. Where that is safe, a test that stalls gets a second try,
+and a tap that the app says was lost is made again. The report names both.
 
 ## How it gets faster
 

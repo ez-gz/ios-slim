@@ -240,6 +240,6 @@ Remove only what you made in this setup. A file that was there before gets its o
 **In the project:** `.ios-slim.json`, the line in `AGENTS.md` or `CLAUDE.md`, `SlimReset.swift` and the call to it, and `.ios-slim/`, unless somebody
 used ios-slim here before.
 
-**On the Mac:** if ios-slim was installed before you came, leave it, its clone and its `config.json` alone. If you installed it, and no other project
-uses it by now, run `ios-slim uninstall`: it removes the simulators it made, the command, the skill and its files. Then delete the clone, the line in
+**On the Mac:** if ios-slim was installed before you came, leave it, its clone and its `config.json` alone. If you brought it, and no other project
+uses it by now, run `ios-slim uninstall`, or `~/ios-slim/bin/ios-slim uninstall` if you only tried it: it removes the simulators it made, the command, the skill and its files. Then delete the clone, the line in
 `~/.zshenv` and `~/.cache/ios-slim/config.json`, each only if you made it.

@@ -7,11 +7,13 @@ BUNDLE = re.compile(r"^Test Suite '(All tests|Selected tests)' (passed|failed)")
 TARGET = re.compile(r"^Test Suite '(.+)\.xctest' (started|passed|failed)")
 CASE = re.compile(r"^Test Case '-\[(?:([^ .]+)\.)?(\S+) ([^\]]+)\]' (started|passed|failed|skipped)(?: \(([0-9.]+) seconds\))?")
 ERROR = re.compile(r"^(\S.*?:\d+): error: -\[(?:([^ .]+)\.)?(\S+) ([^\]]+)\] : (.*)")
+WHOLE = r"run with \d+ tests?(?: in \d+ suites?)? (?:passed|failed) after "
 # A test's name can hold any words: "login failed" passed. So the last ones on the line count, those after its last quote.
-SWIFT = re.compile(r'^[^\x00-\x7f] +Test (?!run started\.|run with \d+ tests?\b|case passing \d+ )(".+"|[^"].*?)(?: with \d+ test cases?)? '
+SWIFT = re.compile(r'^[^\x00-\x7f] +Test (?!run started\.|' + WHOLE + r'|case passing \d+ arguments? )'
+                   r'(".+"|[^"].*?)(?: with \d+ test cases?)? '
                    r'(?:(started)\.|(passed|failed) after ([0-9.]+) seconds[^"]*|(skipped)(?:[.:].*)?)$')
 SWIFT_ISSUE = re.compile(r"^✘ Test (?!run with \d+ tests?\b)(.+?) recorded an issue(?: with .*?)? at (.+?): (.*)")
-SWIFT_RUN = re.compile(r"^[^\x00-\x7f] +Test run with (\d+) tests?\b.* (passed|failed) after ")   # known issues use a third symbol
+SWIFT_RUN = re.compile(r"^[^\x00-\x7f] +Test (?=" + WHOLE + r")run with (\d+) .*?(passed|failed) after ")
 IDLE = re.compile(r"Wait for .* to idle$")
 ALLOWANCE = re.compile(r"^Test Case '-\[(?:([^ .]+)\.)?(\S+) ([^\]]+)\]' exceeded execution time allowance")
 EVIDENCE = re.compile(r"^ios-slim: evidence (.*)")

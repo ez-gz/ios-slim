@@ -1,4 +1,4 @@
-import plistlib
+import argparse, plistlib
 
 from ios_slim import queue, xctestrun
 from support import Command, until
@@ -49,6 +49,15 @@ class TestPlan(Command):
         self.assertEqual(list(result["tests"]), ["UI/Alpha/testOne"])
         result, _ = self.finish(self.launch("pass", "UI/Alpha/testTwo"))
         self.assertEqual(list(result["tests"]), ["UI/Alpha/testTwo"])
+
+    def test_failed_ones_keep_the_name_that_the_log_has(self):
+        """One target is called what the other one's product is."""
+        both = [(name, {"TestBundlePath": f"{bundle}.xctest"}) for name, bundle in (("Retail", "Shared"), ("Shared", "Other"))]
+        for failed, expected in ((True, "Shared/Login/testToken"), (False, "Other/Login/testToken")):
+            args = argparse.Namespace(failed=failed, tests=["Shared/Login/testToken"], repeat=None)
+            settings = {"skip": [], "share": "classes", "without": [], "scheme": "App"}
+            plan = xctestrun.Plan(str(self.base / "App.xctestrun"), both, settings, args, None, str(self.base / f"run-{failed}"))
+            self.assertEqual(plan.unit, [expected])
 
     def test_a_target_whose_product_has_another_name(self):
         result, _ = self.finish(self.launch("renamed", "UI"))

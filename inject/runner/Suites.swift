@@ -122,9 +122,11 @@ enum Suites {
 
     /// Longest first, and all of them twice if this runner helps. Only an order: without it everything still runs.
     private static func sort(_ suite: XCTestSuite) {
-        guard canSort, suite.tests.contains(where: { ($0 as? XCTestSuite).flatMap(name) != nil }) else { return }
+        // A runner that starts again after a crash can have a class with no tests left. Twice in the list, that ends the whole run.
+        let left = suite.tests.filter { $0.testCaseCount > 0 }
+        guard canSort, left.contains(where: { ($0 as? XCTestSuite).flatMap(name) != nil }) else { return }
         func line(_ test: XCTest) -> Int { (test as? XCTestSuite).flatMap(name).flatMap { place[$0] } ?? .max }
-        let sorted = suite.tests.enumerated().sorted { (line($0.element), $0.offset) < (line($1.element), $1.offset) }.map(\.element)
+        let sorted = left.enumerated().sorted { (line($0.element), $0.offset) < (line($1.element), $1.offset) }.map(\.element)
         set(helps ? sorted + sorted : sorted, in: suite)
     }
 
@@ -203,9 +205,6 @@ final class Observer: NSObject, XCTestObservation {
         guard Thread.isMainThread else { return }
         MainActor.assumeIsolated { Session.isFresh = true }
         Taps.watched = true
-        // If the last test's tap failed, XCTest ended that test with an exception, past the line that says the tap is over. A swipe
-        // would be hurried like a tap, and each look at a covered button take 3 s.
-        (Taps.tapping, Taps.target) = (false, nil)
         testCase.addTeardownBlock { @MainActor in
             Taps.failIfLate()
             Taps.watched = false   // the class's own tearDown() is still to come, and nobody asks after it
@@ -221,7 +220,11 @@ final class Observer: NSObject, XCTestObservation {
     }
 
     func testCase(_ testCase: XCTestCase, didRecord issue: XCTIssue) {
-        guard Thread.isMainThread, let folder = Shared.environment["IOS_SLIM_FAILURES"] else { return }
+        guard Thread.isMainThread else { return }
+        // If a tap fails, XCTest may end the test with an exception, past the line that says the tap is over. A swipe in the teardown
+        // would be hurried like a tap, and each look at a covered button take 3 s.
+        (Taps.tapping, Taps.target) = (false, nil)
+        guard let folder = Shared.environment["IOS_SLIM_FAILURES"] else { return }
         guard recorded.insert(testCase.name).inserted else { return }
         // All that a test's name can have stays, or two tests may get one file. The same in ios_slim/lane.py, `file_name`.
         let stem = testCase.name.replacingOccurrences(of: "[^A-Za-z0-9_\\u0080-\\U0010FFFF]+", with: ".", options: .regularExpression)

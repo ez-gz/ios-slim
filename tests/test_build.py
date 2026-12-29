@@ -37,6 +37,19 @@ class TestBuild(Command):
             self.ends(self.launch("pass", "--build"), 0, r"built \(.*\)")
         self.assertEqual((self.home / "builds").read_text().split(), ["built"] * 2)
 
+    def test_what_git_ignores_beside_an_ignored_workspace(self):
+        space = self.base / "App.xcworkspace"
+        user = space / "xcuserdata/me.xcuserdatad"
+        project = self.base / "Made/App.xcodeproj"
+        for folder in (user / "xcschemes", project):
+            folder.mkdir(parents=True)
+        (space / "contents.xcworkspacedata").write_text(
+            '<Workspace><Group location="group:Made"><FileRef location="group:App.xcodeproj"/></Group></Workspace>')
+        for path in (project / "project.pbxproj", user / "xcschemes/App.xcscheme", user / "UserInterfaceState.xcuserstate"):
+            path.touch()
+        self.assertEqual({os.path.basename(path) for path in build.project_files(str(space))},
+                         {"contents.xcworkspacedata", "project.pbxproj", "App.xcscheme"})
+
     def test_another_xcode_even_of_the_same_version(self):
         self.tool("xcode-select", 'echo "$SELECTED"')
         for selected, override in (("First", ""), ("Other", ""), ("Other", "Override"), ("Other", "Override")):

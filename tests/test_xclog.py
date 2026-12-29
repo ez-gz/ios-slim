@@ -16,8 +16,11 @@ class Logs(unittest.TestCase):
         log = xclog.Log().read('◇ Test run started.\n◇ Test case passing 1 argument n → 1 to count(n:) started.\n'
                                '◇ Test run fast() started.\n✔ Test run fast() passed after 0.1 seconds.\n'
                                '◇ Test case holds() started.\n✘ Test case holds() recorded an issue at My Tests.swift:2:3: wrong\n'
+                               '✔ Test run with 1 test() passed after 0.1 seconds.\n'
+                               '◇ Test case passing 2 values() started.\n✔ Test case passing 2 values() passed after 0.1 seconds.\n'
                                '✘ Test case holds() failed after 0.2 seconds.\n✘ Test run with 2 tests failed after 0.3 seconds.\n')
-        self.assertEqual(log.state, {'run fast()': 'passed', 'case holds()': 'failed'})
+        self.assertEqual(log.state, {'run fast()': 'passed', 'case holds()': 'failed', 'run with 1 test()': 'passed',
+                                     'case passing 2 values()': 'passed'})
         self.assertEqual(log.errors, {'case holds()': ['My Tests.swift:2:3: wrong']})
         self.assertEqual(log.swift_runs, [2])
 

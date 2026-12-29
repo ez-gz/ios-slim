@@ -3,20 +3,23 @@ import UIKit
 
 /// Tells the test when a tap can go off. A tap on something still sliding into place is dropped. So the test asks
 /// (`still.request` and a Darwin notification), and taps at the answer (`still.ack`), when three frames in a row were drawn the
-/// same under the finger. A spinner elsewhere never stops, and doesn't count. But if anything on the screen has moved, the
-/// button may have too, and the answer is "settled" in place of "still": the test then looks where it is now. While a sheet, a
-/// push or the keyboard is on its way the answer is "moving". `--without taps` leaves this out.
+/// same under the finger. A spinner elsewhere never stops, and doesn't count. But if anything on the screen has moved since the
+/// test began to look for the button (it says so: `look`), the button may have too, and the answer is "settled" in place of
+/// "still": the test then looks where it is now. While a sheet, a push or the keyboard is on its way the answer is "moving".
+/// `--without taps` leaves this out.
 @MainActor
 final class Stillness: NSObject {
     private static let shared = Stillness()
     private static let framesNeeded = 3
-    private var token: Int32 = 0
+    private var tokens: [Int32] = [0, 0]
     private var link: CADisplayLink?
     /// The test's question, when it came, and the last answer to it.
     private var request = "", asked = 0.0, answered = ""
     private var point: CGPoint?, moved = false
     /// The last frame, and how many frames before it had the same under the finger.
     private var last: (spot: Int, screen: Int)?, same = 0
+    /// Where everything was when the test last looked for the button. 0 if something was on its way, which no later frame equals.
+    private var before: Int?
     private var keyboardMoving = false
 
     static func start() { shared.start() }
@@ -28,8 +31,14 @@ final class Stillness: NSObject {
                 MainActor.assumeIsolated { self?.keyboardMoving = moving }
             }
         }
-        notify_register_dispatch(Shared.notification("still"), &token, .main) { [weak self] _ in
+        notify_register_dispatch(Shared.notification("still"), &tokens[0], .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.begin() }
+        }
+        notify_register_dispatch(Shared.notification("look"), &tokens[1], .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.point = nil
+                self?.before = self?.look()?.screen ?? 0
+            }
         }
     }
 
@@ -47,7 +56,7 @@ final class Stillness: NSObject {
 
     @objc private func frame() {
         let now = look()
-        if now == nil || (last != nil && now?.screen != last?.screen) { moved = true }
+        if now == nil || now?.screen != last?.screen ?? before ?? now?.screen { moved = true }
         same = now != nil && now?.spot == last?.spot ? same + 1 : 0
         last = now
         let still = same >= Self.framesNeeded - 1
@@ -56,6 +65,7 @@ final class Stillness: NSObject {
         let givesUp = CACurrentMediaTime() - asked > (answered == "moving" ? 1.5 : 0.5)
         guard still || givesUp else { return }
         if !still { answer("settled") }
+        before = now?.screen ?? 0   // if the test looks again, it is from here on
         link?.invalidate()
         link = nil
     }
@@ -66,7 +76,7 @@ final class Stillness: NSObject {
         Shared.write("\(request) \(state)", to: "still.ack")
     }
 
-    /// How this frame is drawn: under the finger, and everywhere. Without a point to look at the two are the same.
+    /// How this frame is drawn under the finger, or everywhere without a point to look at; and where everything on the screen is.
     private struct Look { var spot = Hasher(), screen = Hasher() }
 
     /// Nil while something is known to be on its way.
@@ -99,13 +109,13 @@ final class Stillness: NSObject {
         let drawn = layer.presentation() ?? layer, inside = point.map(drawn.inside)
         let isUnderFinger = inside.map(drawn.bounds.contains) ?? true
         if isUnderFinger, let scroll = layer.delegate as? UIScrollView, scroll.isDecelerating || scroll.isDragging { return false }
-        // Where it is drawn (m41, m42: its shift; m11: its scale). Less than a point doesn't count: the end of a spring goes on unseen
-        // for half a second.
+        // Where it is drawn (m41, m42: its shift; m11, m12: its scale, however it is turned). Less than a point doesn't count: the end
+        // of a spring goes on unseen for half a second.
+        let t = drawn.transform
         let place = [drawn.position.x, drawn.position.y, drawn.bounds.origin.x, drawn.bounds.origin.y, drawn.bounds.width,
-                     drawn.bounds.height, drawn.transform.m41, drawn.transform.m42, drawn.transform.m11 * 100].map { $0.rounded() }
+                     drawn.bounds.height, t.m41, t.m42, hypot(t.m11, t.m12) * 100].map { $0.rounded() }
         look.screen.combine(ObjectIdentifier(layer))
         look.screen.combine(place)
-        look.screen.combine((drawn.opacity * 100).rounded())
         if isUnderFinger {
             look.spot.combine(ObjectIdentifier(layer))
             look.spot.combine(place)

@@ -80,6 +80,9 @@ enum Taps {
         method_setImplementation(method, imp_implementationWithBlock(handle))
     }
 
+    /// Tells the app that a look for the button begins: what moves from now on may be the button (inject/app/Stillness.swift).
+    static func beginLook() { notify_post(Shared.notification("look")) }
+
     static var remaining: TimeInterval { settle - Date().timeIntervalSince(Waits.lastSeen) }
 
     /// False if nothing has moved, so that the button is still where XCTest found it.
@@ -217,7 +220,8 @@ enum Taps {
             pending = nil   // XCTest may ask more than once for the same tap
             if atPoint { found = settled(found, limit) }
             // XCTest's wait for idle used to hide buttons that appear just before they are enabled.
-            if let snapshot = asked as? NSObject, snapshot.responds(to: NSSelectorFromString("isEnabled")),
+            if limit > 0, getenv("IOS_SLIM_ONE_TAP") == nil,
+               let snapshot = asked as? NSObject, snapshot.responds(to: NSSelectorFromString("isEnabled")),
                snapshot.value(forKey: "isEnabled") as? Bool == false, waitUntilEnabled() {
                 found = lookAgain() ?? found
             }
@@ -307,7 +311,7 @@ extension XCUIElement {
 
     private func tapOnce() {
         let limit = Taps.remaining
-        if !Taps.atPoint { Taps.settleAfterWait(limit) }
+        if !Taps.atPoint { Taps.settleAfterWait(limit) } else if limit > 0 { Taps.beginLook() }
         Taps.target = self
         Taps.nowhere = 0
         Taps.pending = limit

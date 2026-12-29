@@ -105,7 +105,8 @@ class Plan:
             names = sorted(n for n, bundle in products.items() if counts[bundle] > 1)
             raise SystemExit(f"the log can't tell {', '.join(names)} apart. Give the test targets different product names in Xcode")
         self.every = [(products[name], t) for name, t in targets]
-        args.tests = [rename(products, item) for item in args.tests]
+        if not args.failed:   # those come from a log
+            args.tests = [rename(products, item) for item in args.tests]
         settings["skip"] = [rename(products, item) for item in settings["skip"]]
         known, self.configurations = dict(self.every), collections.Counter(name for name, _ in self.every)
         # A test claimed in one round must still run in the next.

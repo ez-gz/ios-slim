@@ -1,6 +1,7 @@
 """Build the project and the injected libraries for runner.py. Doctor also builds the libraries.
 Never reuse a build after its inputs changed or a rebuild failed."""
 import contextlib, fnmatch, functools, hashlib, json, os, plistlib, re, shutil, subprocess, threading, time
+import xml.etree.ElementTree as ET
 
 from . import child, config, queue, slim, xclog
 
@@ -56,6 +57,25 @@ def fingerprint(root, names, *more):
         except OSError:
             pass
     return seen.hexdigest()
+
+
+def project_files(package):
+    """What a project or workspace says of the build, also in the projects that a workspace names. Git may ignore any of it: a made
+    project, your own schemes."""
+    found = [os.path.join(at, f) for at, _, names in os.walk(package) for f in names
+             if "xcuserdata" not in at.split(os.sep) or f.endswith(".xcscheme")]
+
+    def named(node, folder):
+        for item in node:
+            kind, _, place = item.get("location", "").partition(":")
+            path = os.path.normpath(os.path.join(os.path.dirname(package) if kind == "container" else folder, place))
+            if item.tag == "FileRef" and path.endswith(".xcodeproj"):
+                found.extend(project_files(path))
+            named(item, path)
+    if package.endswith(".xcworkspace"):
+        with contextlib.suppress(OSError, ET.ParseError):
+            named(ET.parse(package + "/contents.xcworkspacedata").getroot(), os.path.dirname(package))
+    return found
 
 
 def definitions(root, names, prepare):
@@ -131,10 +151,8 @@ def for_testing(root, settings, work, say):
     last = config.read_cache(stamp, {})
     names, makes = prepare_project(root, settings, work, last, names, say)
     which = config.find_xcode(root, settings)   # in a new checkout `prepare` has only just made it
-    # A generated workspace or project may be ignored by git.
-    package = os.path.join(root, which[1])
-    extra = [os.path.join(at, f) for at, _, found in os.walk(package) if "xcuserdata" not in at.split(os.sep) for f in found]
-    current = fingerprint(root, names + sorted(extra), os.path.realpath(root), which, settings["scheme"], settings["plan"],
+    made_by = sorted(project_files(os.path.join(root, which[1])))
+    current = fingerprint(root, names + made_by, os.path.realpath(root), which, settings["scheme"], settings["plan"],
                           settings["prepare"], settings["build"], settings["compileCache"], xcode_version())
     if last.get("fingerprint") == current and os.path.exists(last.get("xctestrun", "")):
         return last["xctestrun"]

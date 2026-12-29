@@ -34,6 +34,7 @@ def read(lines):
     """(attempts, when the first one began)"""
     attempts, first, now, lost, target, swifts = [], None, None, None, None, []   # swifts: Swift Testing runs several at once
     for line in lines:
+        line = line.lstrip("\u200b")   # Swift Testing begins some of its lines with it
         stamp, step, case = STAMP.match(line), STEP.match(line), xclog.CASE.match(line)
         crash = line.startswith("Restarting after unexpected exit")
         if now and (crash or line.startswith("Test Suite '") or " started" in line and case):
