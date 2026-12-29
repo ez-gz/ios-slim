@@ -85,6 +85,10 @@ ios-slim?](#is-it-ios-slim).
 **The log's last summary says 0 failures, but `RESULT: failed`:** believe `RESULT`. After a crash XCTest starts again, and that summary is only about
 what came after. Crash reports are in `~/Library/Logs/DiagnosticReports`.
 
+**`Critical process Demo crashed in (null)`:** Xcode blames each running test for a crash of any app with that name on the Mac. ios-slim [leaves out
+those of other simulators](how-it-works.md#crashes-on-other-simulators-dont-count), so here the test's own app crashed. With `--without all` or
+`xcodebuild` it may have been another run's.
+
 **It fails only sometimes, or only in a whole run.** Run its class alone. Try `--lanes 1`, `--backwards` and `--repeat 15` in separate runs:
 
 | What you see | Why |
@@ -167,7 +171,7 @@ animations on, and still the test is wrong. Otherwise leave out one part at a ti
 | `taps` | Waiting for a still, uncovered, enabled button or a late label, ending taps early, repeating lost taps, and all of `waits` |
 | `scroll` | Moving a swiped list near where it would stop |
 | `session` | Starting the app over instead of launching it |
-| `speed` | Faster Swift lookups, screen reads and library searches, no typing statistics, no accessibility in the test runner |
+| `speed` | Faster Swift lookups, screen reads and library searches, no typing statistics, no accessibility in the test runner, ignoring crashes on other simulators |
 | `slim` | Turning off iOS services (restarts the simulator if they were off) |
 | none, but `--animations on` | Overrides `"animations": "off"`: UIKit can animate again and XCTest waits for animations |
 

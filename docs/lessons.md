@@ -76,6 +76,9 @@ each on something an earlier class had left. One had passed for weeks on another
 - **"Executed 0 tests, with 0 failures".** XCTest prints it after a crash, about what came after. "Restarting after unexpected exit" also comes after
   an ordinary failure. Read each test's own line, and count what should have run. We once believed a wrapper's exit code: "clean", for a run with 2
   failures and about 20 tests that never ran.
+- **`Critical process X crashed in (null)`.** The crash can have been on another simulator. Xcode watches the Mac's crash reports by the name of the
+  process, so one crash failed the test that was running on every simulator with that app: 284 such failures in 18 runs. Look up the simulator in
+  the crash report's `procPath`.
 - **The load average.** It read 54 with half the CPU idle, and over 100 on a Mac that was fine: a simulator has hundreds of threads that are ready for
   a moment. Use idle CPU, free memory, and how fast the screen answers.
 - **Wall time on a shared Mac.** We took away about 30 s of tests, and the run went from 605 to 638 s. Somebody was compiling.

@@ -24,6 +24,7 @@ public func start() {
         if Shared.has("session") { Session.install() }
         if Shared.environment["IOS_SLIM_ANIMATIONS"] == "off", Shared.has("idle") { Waits.skipAnimationsIdle() }
         Suites.install()
+        if Shared.has("crashes") { Crashes.ignoreOtherSimulators() }
         if Shared.environment["IOS_SLIM_COSTS"] == "1" { Costs.install() }
         print("ios-slim: loaded into the test runner")
     }

@@ -188,6 +188,7 @@ one run each way, where a few percent is noise: [Gain by part](evidence.md#gain-
 | [A lost tap is made again](#a-lost-tap-is-made-again) | 30 of 30 repaired, 0 false alarms in 1,260 | `inject/app/Lost.swift`, `inject/runner/Taps.swift` | `taps` |
 | [Waiting for a covered button](#waiting-for-a-covered-button) | Fewer false failures, not counted | `inject/runner/Taps.swift` | `taps` |
 | [A label that comes late](#a-label-that-comes-late) | One false failure less | `inject/runner/Labels.swift` | `taps` |
+| [Crashes on other simulators don't count](#crashes-on-other-simulators-dont-count) | One crash no longer fails every lane | `inject/runner/Crashes.swift` | `speed` |
 | [Idle without the animations report](#idle-without-the-animations-report) | Avoids a hang of a minute | `inject/runner/Waits.swift` | `waits`; on only with animations off |
 | [Evidence and costs](#evidence-and-costs) | A rerun saved for each failure | `inject/runner/Suites.swift`, `Costs.swift` | `all` |
 | [A runner without accessibility](#a-runner-without-accessibility) | 5.0 to 2.5 s to the first test | `inject/runner/Start.swift` | `speed` |
@@ -351,6 +352,14 @@ wait for `isHittable` and `isEnabled`.
 A button in a menu that is opening has its identifier 0.1 to 0.2 s before its label, so a test that finds it by the one reads "" for the other.
 ios-slim reads an empty label again while the screen is still changing, for 0.5 s at most, and once only for a button that really has none. **Without
 ios-slim:** find the button by its label, or wait for the label.
+
+### Crashes on other simulators don't count
+
+macOS keeps the crash reports of all simulators in one folder, and Xcode tells every test runner of each, by the name of the process alone. So when an
+app crashes, the test that is running fails on *each* simulator with an app of that name: other lanes, another agent's run, a second checkout. It says
+`Critical process Demo crashed in (null)`, and its own app is fine. The report names the simulator of the crash. ios-slim reads it, and ignores a
+crash that was elsewhere. Without a report, or for a crash on the test's own simulator, XCTest goes on as always. **Without ios-slim:** run a test
+again alone if it failed with that message, and look in `~/Library/Logs/DiagnosticReports` for whose crash it was.
 
 ### Idle without the animations report
 
