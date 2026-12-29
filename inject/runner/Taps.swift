@@ -60,9 +60,21 @@ enum Taps {
         }
     }
 
-    /// XCTest closes an alert that is in the way, or lets the test's own handler do it, in the middle of a tap. What is tapped there
-    /// isn't `target`.
+    /// In the middle of a tap XCTest looks for an alert that is in the way, and closes it or lets the test's own handler do it. Where
+    /// it asks for a place then, it isn't the one of `target`. Settling for the alert's would look `target` up again, and XCTest no
+    /// longer knew that the button is one of this alert's: it closed the alert.
     private static func setAsideForAlerts() {
+        if let method = Shared.method(NSClassFromString("XCAXClient_iOS"), "_hittableElementsInSnapshots:", "@24@0:8@16") {
+            typealias Pick = @convention(c) (AnyObject, Selector, AnyObject) -> AnyObject?
+            let original = unsafeBitCast(method_getImplementation(method), to: Pick.self), selector = method_getName(method)
+            let pick: @convention(block) (AnyObject, AnyObject) -> AnyObject? = { client, alerts in
+                let outer = tapping
+                tapping = false
+                defer { tapping = outer }
+                return original(client, selector, alerts)
+            }
+            method_setImplementation(method, imp_implementationWithBlock(pick))
+        }
         let monitor: AnyClass? = NSClassFromString("XCUIInterruptionMonitor")
         guard let method = Shared.method(monitor, "handleInterruptingElement:", "B24@0:8@16") else { return }
         typealias Handle = @convention(c) (AnyObject, Selector, AnyObject) -> Bool
