@@ -1,4 +1,4 @@
-import json, os
+import errno, json, os
 from unittest.mock import patch
 
 from ios_slim import config
@@ -6,6 +6,15 @@ from support import Sandbox
 
 
 class Settings(Sandbox):
+    def test_a_read_only_home_is_not_always_a_sandbox(self):
+        for error in (PermissionError(errno.EACCES, "denied", str(self.home)),
+                      OSError(errno.EROFS, "read-only file system", str(self.home))):
+            self.assertIn("writable home", config.explain(error))
+
+    def test_empty_home_does_not_try_to_create_a_cache_at_the_root(self):
+        with patch.dict(os.environ, HOME="", IOS_SLIM_HOME=""), self.assertRaisesRegex(RuntimeError, "HOME"):
+            config.ensure_home()
+
     def test_settings_further_up_count_only_if_they_are_the_users(self):
         (self.project / config.FILE).write_text('{"prepare": "true"}')
         below = self.project / "below"

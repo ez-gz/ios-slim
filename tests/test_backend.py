@@ -1,4 +1,4 @@
-import json, os, re, time
+import os, re, time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -8,9 +8,8 @@ from support import Command, Sandbox, mac, until
 
 class TestBackend(Command):
     def test_pass_and_lane_hook(self):
-        settings = self.project / ".ios-slim.json"
         hook = 'echo "LANE=$IOS_SLIM_LANE:$SIM_UDID" >> "$IOS_SLIM_ENV"'
-        settings.write_text(json.dumps(dict(json.loads(settings.read_text()), lane={"up": hook})))
+        self.settings(lane={"up": hook})
         result, out = self.finish(self.launch("pass", "UI"))
         self.assertIn("2 passed, 0 failed", out)
         self.assertEqual(set(result["tests"]), {"UI/Alpha/testOne", "UI/Alpha/testTwo"})
@@ -73,6 +72,17 @@ class Parts(Sandbox):
         self.assertEqual(reply.read_text(), "one\nfailed\n2:two words\n")
         self.assertEqual(problems, ["request open two words failed: no data"])
         self.assertFalse(request.exists())
+
+    @mac
+    def test_a_new_up_waits_for_a_down_that_has_begun(self):
+        self.tool("git", "exit 1")
+        os.environ["PATH"] += ":/bin:/usr/bin"
+        order = self.project / "order"
+        lane = {"idle": 0, "down": "echo down > order; sleep 1; echo stopped >> order", "up": "echo up >> order"}
+        backend.down_when_idle(str(self.project), "2", "id", lane)
+        until(order.exists)
+        backend.up(str(self.project), str(self.project), lane, {"IOS_SLIM_LANE": "2"})
+        self.assertEqual(order.read_text().split(), ["down", "stopped", "up"])
 
     @mac
     def test_a_use_is_on_record_until_lane_down_runs(self):

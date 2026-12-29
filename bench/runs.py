@@ -13,8 +13,8 @@ CLONE = re.compile(r"^Test case '(?:-\[)?([^ .']+)[ .]([^\]'(]+)(?:\(\))?\]?' (p
 class Attempt:
     """One go at one test. `steps`: (seconds since it started, depth, text). `state`: passed, failed, skipped, or lost: it
     started and never ended, because it stalled or crashed."""
-    def __init__(self, test, state="lost", seconds=0.0):
-        self.test, self.state, self.seconds, self.steps, self.began, self.crashed = test, state, seconds, [], None, False
+    def __init__(self, test, state="lost", seconds=0.0, crashed=False):
+        self.test, self.state, self.seconds, self.steps, self.began, self.crashed = test, state, seconds, [], None, crashed
 
 
 class Run:
@@ -34,15 +34,14 @@ def read(lines):
     """(attempts, when the first one began)"""
     attempts, first, now, lost, target, swifts = [], None, None, None, None, []   # swifts: Swift Testing runs several at once
     for line in lines:
-        stamp, step = STAMP.match(line), STEP.match(line)
-        if now and (line.startswith(("Restarting after unexpected exit", "Test Suite '")) or " started" in line and xclog.CASE.match(line)):
+        line = line.lstrip("\u200b")   # Swift Testing begins some of its lines with it
+        stamp, step, case = STAMP.match(line), STEP.match(line), xclog.CASE.match(line)
+        crash = line.startswith("Restarting after unexpected exit")
+        if now and (crash or line.startswith("Test Suite '") or " started" in line and case):
             lost, now = now, None
-            if line.startswith("Restarting"):
-                lost.crashed = True
-        if line.startswith("Restarting after unexpected exit"):
-            attempts += [Attempt(name) for name in swifts]
-            for a in attempts[len(attempts) - len(swifts):]:
-                a.crashed = True
+            lost.crashed = crash
+        if crash:
+            attempts.extend(Attempt(name, crashed=True) for name in swifts)
             swifts = []
         if stamp:
             at = datetime.datetime.strptime(stamp[1], "%Y-%m-%d %H:%M:%S.%f")
@@ -57,22 +56,23 @@ def read(lines):
                 now.steps.append((float(step[1]), len(step[2]) // 4, step[3].strip()))
                 now.seconds = float(step[1])
             continue
-        if xclog.TARGET.match(line):
-            target = xclog.TARGET.match(line)[1]
-        case, clone, swift = xclog.CASE.match(line), CLONE.match(line), xclog.SWIFT.match(line)
+        if bundle := xclog.TARGET.match(line):
+            target = bundle[1]
         if case and case[4] == "started":
             now = Attempt("/".join([target or case[1] or "?", case[2], case[3]]))
             attempts.append(now)
         elif case and now:
             now.state, now.seconds, now = case[4], float(case[5] or 0), None
-        elif clone:
+        elif clone := CLONE.match(line):
             attempts.append(Attempt(f"{clone[1]}/{clone[2]}", clone[3], float(clone[4])))
-        elif swift and swift[2]:
-            swifts.append(xclog.plain(swift[1]))
-        elif swift:
-            if not swift[5] and xclog.plain(swift[1]) in swifts:   # a skipped one never says that it started
-                swifts.remove(xclog.plain(swift[1]))
-            attempts.append(Attempt(xclog.plain(swift[1]), swift[3] or swift[5], float(swift[4] or 0)))
+        elif swift := xclog.SWIFT.match(line):
+            name = xclog.plain(swift[1])
+            if swift[2]:
+                swifts.append(name)
+                continue
+            if not swift[5] and name in swifts:   # a skipped one never says that it started
+                swifts.remove(name)
+            attempts.append(Attempt(name, swift[3] or swift[5], float(swift[4] or 0)))
     return attempts, first
 
 

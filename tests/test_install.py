@@ -17,7 +17,7 @@ class Install(Sandbox):
         self.skill = self.user / ".agents/skills/ios-simulator-tests/SKILL.md"
         self.claude = self.user / ".claude/skills/ios-simulator-tests/SKILL.md"
         source = self.base / "SKILL.md"
-        source.write_text("---\nname: ios-simulator-tests\n---\nRun iOS tests.\n")
+        source.write_text("---\nname: ios-simulator-tests\n---\nios-slim Run iOS tests.\n")
         stack = ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(patch.object(install, "SKILL", source))
@@ -47,7 +47,7 @@ class Install(Sandbox):
         install.install(self.doctor)
         self.assertTrue(install.current())
         self.assertEqual(self.claude.read_bytes(), self.skill.read_bytes())
-        self.skill.write_text("---\nname: ios-simulator-tests\n---\nold")
+        self.skill.write_text("---\nname: ios-simulator-tests\n---\nold ios-slim")
         self.assertFalse(install.current())
         install.install(self.doctor)
         self.assertTrue(install.current())
@@ -72,6 +72,14 @@ class Install(Sandbox):
         install.uninstall()
         self.assertEqual(self.link.read_text(), "keep")
         self.assertIn("name: foreign", self.skill.read_text())
+
+    def test_your_own_skill_of_the_same_name_stays(self):
+        self.skill.parent.mkdir(parents=True)
+        mine = "---\nname: ios-simulator-tests\n---\nMy instructions"
+        self.skill.write_text(mine)
+        install.install(self.doctor)
+        install.uninstall()
+        self.assertEqual(self.skill.read_text(), mine)
 
     def test_uninstall_leaves_another_clone_alone(self):
         other = self.base / "other/ios-slim"
@@ -129,7 +137,8 @@ class Install(Sandbox):
             pass
         with queue.locked() as (state, _):
             state["timer"] = dict(pid=123, started="then")
-        for name in ("keep.json", "hangs.jsonl", "stopped", "lane-2-abcdef123456.used", "times/abcdef123456.json",
+        for name in ("keep.json", "hangs.jsonl", "stopped", "lane-2-abcdef123456.used",
+                     "lane-3-abcdef123456.used.down", "times/abcdef123456.json",
                      "lib/0123456789abcdef/checked.json", "lib/0123456789abcdef/libios-slim-app.dylib", ".compiled/cache",
                      "times/unrelated.json", "notes", "turn-notes"):
             path = self.home / name

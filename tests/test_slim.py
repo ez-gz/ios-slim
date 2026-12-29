@@ -162,6 +162,14 @@ class Slim(Sandbox):
         self.assertEqual(self.store.read_bytes(), b"unknown format")
         self.assertFalse(self.boots)
 
+    def test_an_extension_can_be_the_only_user_of_a_service(self):
+        app = self.project / "Example.app"
+        extension = app / "PlugIns" / "My Widget.appex"
+        extension.mkdir(parents=True)
+        (extension / "My Widget").touch()
+        self.tool("otool", "echo /Frameworks/HealthKit.framework/HealthKit")
+        self.assertEqual(slim.needs(str(app)), ["health", "widgets"])
+
     def test_frameworks_and_other_projects_needs_are_kept(self):
         app = self.project / "Example.app"
         (app / "PlugIns" / "Widget.appex").mkdir(parents=True)

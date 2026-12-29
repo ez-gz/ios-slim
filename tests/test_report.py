@@ -5,6 +5,10 @@ from support import Command, ROOT, until
 
 
 class TestReport(Command):
+    def test_rerun_command_quotes_the_plan(self):
+        _, out = self.finish(self.launch("fail", "--plan", "My Plan", "UI"), 1)
+        self.assertIn("ios-slim test --failed --plan 'My Plan'", out)
+
     def test_only_whole_classes_update_the_times(self):
         self.finish(self.launch("pass", "UI"))
         path, = (self.home / "times").glob("*.json")

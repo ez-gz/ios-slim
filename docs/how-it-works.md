@@ -97,9 +97,9 @@ Skipped tests don't fail a run. The line above the verdict counts them: those of
 putting its results together. By then each test's own end has been read, so what is given up is only an error of `xcodebuild`'s about itself. A
 `TEST EXECUTE FAILED` that did arrive fails the run, also one printed while it is being stopped.
 
-**Trials.** `--failed` runs what fails with the project's own settings. A run with `--without`, or with other `--animations` than the project's, changes
-nothing in that list: a pass there would hide a failure that is still to be fixed. With `--repeat`, or several configurations, a test leaves the list
-once every round has passed.
+**Trials.** `--failed` runs what fails with the project's own settings. A run with `--without`, or with other `--animations` than the project's,
+changes nothing in that list: a pass there would hide a failure that is still to be fixed. With `--repeat`, or several configurations, a test leaves
+the list once every round has passed.
 
 ## Contracts
 
@@ -182,7 +182,7 @@ one run each way, where a few percent is noise: [Gain by part](evidence.md#gain-
 | **The test process** | | | |
 | [Waits that look when the screen changes](#waits-that-look-when-the-screen-changes) | 187 to 177 s, against a look every 0.1 s | `inject/runner/Waits.swift`, `ChangeWatch.swift`, `inject/app/Changes.swift` | `waits` |
 | [`exists` stops at the first match](#exists-stops-at-the-first-match) | 44 to 14 ms a check | `inject/runner/Waits.swift` | `waits` |
-| [Tap when the screen is still](#tap-when-the-screen-is-still) | Pauses before taps 221 to 94 s a suite | `inject/app/Stillness.swift`, `inject/runner/Taps.swift` | `taps` |
+| [Tap when the button is still](#tap-when-the-button-is-still) | Pauses 221 to 94 s a suite | `inject/app/Stillness.swift`, `inject/runner/Taps.swift` | `taps` |
 | [A tap ends when it is handled](#a-tap-ends-when-it-is-handled) | With the one above, suite 721 to 632 s | `inject/app/Touches.swift`, `inject/runner/Taps.swift` | `taps` |
 | [A lost tap is made again](#a-lost-tap-is-made-again) | 30 of 30 repaired, 0 false alarms in 1,260 | `inject/app/Lost.swift`, `inject/runner/Taps.swift` | `taps` |
 | [Waiting for a covered button](#waiting-for-a-covered-button) | Fewer false failures, not counted | `inject/runner/Taps.swift` | `taps` |
@@ -207,7 +207,7 @@ one run each way, where a few percent is noise: [Gain by part](evidence.md#gain-
 | [A backend for each lane, kept warm](#a-backend-for-each-lane-kept-warm) | 33 to 40 s a run to 6 s | `ios_slim/backend.py` | leave out `"lane"` |
 
 **`taps` leaves out the fast waits too.** They return as soon as an element is there, when it may still be sliding into place. Without the part that
-then lets the screen settle, the next tap is lost.
+then lets the button settle, the next tap is lost.
 
 ### Services off before the boot
 
@@ -229,7 +229,7 @@ each boot.
 
 ### Services that restart for ever
 
-Five services find nothing to do in a simulator, quit, and are started again every 10 s. Another iOS will have others. To find them, list the
+Some services find nothing to do in a simulator, quit, and are started again every 10 s. Another iOS will have others. To find them, list the
 simulator's processes ten times a second for a minute, and count the new ones.
 
 ### Stopping what comes back
@@ -293,21 +293,25 @@ Spotlight reads every file that grows, and a test log grows every 0.3 s. It leav
 
 `waitForExistence` looks about once a second, so it costs a second even for what is already there. Looking more often costs the app 30 to 50 ms a
 look, mostly to find what the last look found. So the app counts its layouts in memory both processes have. After a look that found nothing the test
-waits for that number to change, at least 0.05 s and at most 0.3 s. Looks fell from 490 to 394. **Can go wrong:** something appears without a layout,
-as a system pop-up does. The look at 0.3 s finds it. **Without ios-slim:** a helper that checks `exists` every 0.1 s gets most of it. Then let the
-screen settle before the next tap.
+waits for that number to change, at least 0.05 s and at most 0.3 s. With the speed library, looks fell from 490 to 409. **Can go wrong:** something
+appears without a layout, as a system pop-up does. The look at 0.3 s finds it. **Without ios-slim:** a helper that checks `exists` every 0.1 s gets
+most of it. Then let the screen settle before the next tap.
 
 ### `exists` stops at the first match
 
 `app.buttons["save"].exists` walks the whole screen in case a second one matches. For "is there any", `.firstMatch.exists` gives the same answer.
 Something absent still costs a full walk. A tap on a query with two matches still fails. **Without ios-slim:** write `.firstMatch.exists` yourself.
 
-### Tap when the screen is still
+### Tap when the button is still
 
-A tap on a button that is still sliding is lost. XCTest's slow waits hide this. A fixed pause of 0.3 s after each wait works, and is nearly always too
-long. So the test asks the app, which answers when for three frames nothing has moved by a point, no screen is coming or going, no list coasts and the
-keyboard is at rest. It waits 0.3 s at most, since a spinner never stops, or 1.5 s for a sheet, a push or the keyboard, which do. `isHittable` asks
-first too: XCTest fails the test if it is asked while a page arrives. **Can go wrong:** a view that ignores taps while standing still looks ready.
+A tap on a button that is still sliding is lost. XCTest's slow waits hide this. A fixed pause of 0.3 s works, and is nearly always too long. So the
+test asks the app about the point that XCTest is about to tap, after any scroll. The app answers when what is drawn there has been the same for three
+frames, ~50 ms. A spinner in another corner no longer holds a tap up. But if anything on the screen has moved since the test
+began to look for the button, XCTest first looks where it is now.
+
+The test waits 0.3 s at most, or 1.5 s for a sheet, a push, the keyboard, or a list that coasts under the finger. Where the app and XCTest may count
+from different corners, in landscape or in a part of an iPad's screen, the whole screen has to be still. So it does for `isHittable`: XCTest fails the
+test if it is asked while a page arrives. **Can go wrong:** a view that ignores taps while standing still can look ready.
 **Without ios-slim:** `RunLoop.current.run(until: Date() + 0.3)` after your own fast wait.
 
 ### A tap ends when it is handled
@@ -321,18 +325,23 @@ swipes, long presses and typing are left alone. **Without ios-slim:** hard.
 
 On a busy Mac a tap now and then does nothing: three in a full run on five and six simulators. We found three ways. SwiftUI makes the button anew
 under the finger and calls its gesture off; the screen has only just come in and nothing listens yet; or an open menu's items are made anew. In these
-the app can tell that no action ran, and says so. The test waits for stillness, checks that the button is still there, and taps once more. The report
+the app says that no action ran. The test checks that the button is still there and repeats the tap with the same wait. The report
 names each, because people lose those taps too. To test it, every fourth tap was called off on purpose. For menus there is only one forced case, and
 21 ordinary taps without a false alarm.
 
-**Can go wrong:** a test about a button's first tap must not get a second. It starts with `setenv("IOS_SLIM_ONE_TAP", "1", 1)`. A tap lost in UIKit's
+**Can go wrong:** a test about a button's first tap must not get a second. It starts with `setenv("IOS_SLIM_ONE_TAP", "1", 1)`. So does one about a
+menu that stays open after its item has run (`.keepsMenuPresented`) and makes its items anew. A tap lost in UIKit's
 own controls goes unnoticed, as before. **Without ios-slim:** hard. Never repeat a tap [without asking the app](lessons.md#what-didnt-work).
 
 ### Waiting for a covered button
 
 XCTest taps a covered button's middle without a word, and what is on top gets the tap. This was behind 2 of 5 failures with four simulators. XCTest
 asks twice where the button can be hit; ios-slim lets the second answer wait up to 3 s for it to be clear. It stays one tap. A button that is covered
-for good costs 3 s, and the log says so. **Without ios-slim:** wait for `isHittable`.
+for good costs 3 s, and the log says so.
+
+XCTest's slow waits also hide a button that is enabled a moment after it appears. If the button is disabled, ios-slim waits up to 1 s for that, and
+the log says so. Then it taps. Before, one that needed 0.4 s lost its tap in 5 of 5 runs of the demo, and since in none of 7. **Without ios-slim:**
+wait for `isHittable` and `isEnabled`.
 
 ### A label that comes late
 
@@ -462,9 +471,3 @@ a kept database [keeps its faults](lessons.md#what-didnt-work). [How to set it u
 - **A new simulator boots twice.** [Slim from the start, launches hung](lessons.md#what-didnt-work). It is ready no later.
 - **A stalled test that passes the second time counts as passed.** A plain failure is never retried.
 - **Not for** real devices, many Macs, or what only an iPhone shows (performance, push delivery). A slow app stays slow.
-
-## Undecided
-
-- **A lane without a simulator**, which falls back to a real one. Needs a measured comparison first.
-- **UI tests written with Swift Testing** on more than one simulator.
-- **Only the tests a change can affect.** The source project matches accessibility identifiers in changed files. Not general yet.

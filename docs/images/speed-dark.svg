@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 204" width="720" height="204" role="img" font-size="15" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-  <title>Time from the command to the result, demo app, 14 tests: xcodebuild test 194 s, … on 2 simulators 164 s, ios-slim, app unchanged 113 s, … 1 setting, 1 file added 31 s, … on 2 simulators 23 s</title>
+  <title>Time from the command to the result, demo app, 14 tests: xcodebuild test 194 s, … on 2 simulators 164 s, ios-slim, app unchanged 113 s, … animations off, app resets 31 s, … on 2 simulators 23 s</title>
   <!-- From docs/evidence.md, "Against plain Xcode". The longest bar is 400 wide, the others in proportion. Also in the other file and README.md. -->
   <text x="246" y="26" text-anchor="end" fill="#f0f6fc">xcodebuild test</text>
   <rect x="258" y="10" width="400" height="22" rx="3" fill="#484f58"/>
@@ -10,7 +10,7 @@
   <text x="246" y="90" text-anchor="end" fill="#f0f6fc" font-weight="600">ios-slim, app unchanged</text>
   <rect x="258" y="74" width="233" height="22" rx="3" fill="#4493f8"/>
   <text x="501" y="90" fill="#f0f6fc" font-weight="600">113 s</text>
-  <text x="246" y="122" text-anchor="end" fill="#f0f6fc" font-weight="600">… 1 setting, 1 file added</text>
+  <text x="246" y="122" text-anchor="end" fill="#f0f6fc" font-weight="600">… animations off, app resets</text>
   <rect x="258" y="106" width="64" height="22" rx="3" fill="#4493f8"/>
   <text x="332" y="122" fill="#f0f6fc" font-weight="600">31 s</text>
   <text x="246" y="154" text-anchor="end" fill="#f0f6fc" font-weight="600">… on 2 simulators</text>

@@ -4,7 +4,7 @@ For whoever is about to try something faster, in ios-slim or in a test suite of 
 work](#what-didnt-work), [signals that mislead](#signals-that-mislead), [traps in the tools](#traps-in-the-tools), and [the
 method](#how-to-make-a-suite-faster). What did work is in [How ios-slim works](how-it-works.md#every-technique).
 
-All of it happened while one private app's suite, 250 to 300 tests on one shared M1 Max, went from 25:33 to 6:31. Most counts are small: read them as
+Most of this happened as one private app's suite, 250 to 300 tests on one shared M1 Max, went from 25:33 to 6:31. Read small counts as
 "this happened", not as rates.
 
 **Five to know first**
@@ -20,14 +20,18 @@ All of it happened while one private app's suite, 250 to 300 tests on one shared
 | Idea | What happened | Instead |
 |---|---|---|
 | **Taps** | | |
+| Tap once nothing on the screen moves | A spinner in one corner held up taps in another: 348 of 1,554 taps of the private app's 353 UI tests waited the full 0.3 s | [Ask about the place of the tap](how-it-works.md#tap-when-the-button-is-still): 74 of 1,501, and 96 s of settling in place of 185 |
+| Watch for movement only once the button's place is known | Finding it takes tens of ms. A button that jumped up to 65 ms after `tap()` began was missed in 28 of 84 taps. In the private app 7 of ~1,570 taps found their button had moved by then | The app notes where everything is before XCTest looks, and compares: 0 of 84 |
+| Settle whenever XCTest asks for a place during a tap | It first asks for the place of an alert, to see whether that is in the way. Looking the button up again just then made it forget that the button is in this alert, and it pressed Cancel | Settle only for the button's own place |
 | Tap again if the button had been covered | A test that wanted one tap got two, and failed | [Wait until it is clear](how-it-works.md#waiting-for-a-covered-button), then tap once |
 | Don't send a tap at something covered | XCTest waited for its event and failed the test after 5 s | Delay an event, never swallow one |
 | Look at the button alone until it is clear | One element's snapshot knows nothing of what is over it | Look at the whole screen |
 | Hold the finger for 10 ms instead of 50 | 3% faster. A link inside a text lost 2 taps of 2; at 50 ms, 0 of 20 | Skip the pause *after* the press |
-| A fixed pause of 0.1 s before taps, not 0.3 | Taps lost behind a closing sheet | Ask the app whether anything moves |
+| A fixed pause of 0.1 s before taps, not 0.3 | Taps lost behind a closing sheet | Ask the app whether the sheet is gone |
 | Read the button's `frame` before each tap | Suite 27% slower: each read looks at the whole screen | The app compares its own layers |
 | Ask for stillness before *every* tap, not only after a wait | 309 and 301 s, against 280 and 275 s without, in turns. No tap was lost either way | Ask after a wait |
 | Treat a tap that no gesture took as lost | 24 such taps in every run, and all had worked: text fields, rows, swipe buttons | Name only the cases where surely nothing ran |
+| Write down the types of the views and gestures while the finger is down | SwiftUI's long names held the app up for 70 to 81 ms after a launch. A switch changes only if a timer of 10 ms ends before the finger lifts: 5 of 8 taps on one did nothing | Keep the types, spell them out after the lift: 0 of 8 lost, no time under the finger |
 | Make touches inside the app | Not built: at most 22 ms a tap to gain, and no longer what a finger does | |
 | **Swipes** | | |
 | Stop a coasting list by setting its position | The next drag was taken for more scrolling | Leave it one point and a very low speed; UIKit ends it |

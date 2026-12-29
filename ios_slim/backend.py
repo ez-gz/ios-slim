@@ -5,13 +5,12 @@ import contextlib, os, subprocess, tempfile, time, uuid
 from . import child, config
 
 SETUP = 600   # seconds that `lane.up` may take
+DOWN = 60     # seconds that a run waits for a `lane.down` that has begun
 LATE = 10     # seconds that requests may go on after the tests, all together: the simulator isn't given back before that
 
 
 def up(root, folder, lane, env):
     """Runs the project's `lane.up`. What it writes to $IOS_SLIM_ENV goes to the app and the tests."""
-    if not lane.get("up"):
-        return {}
     path = f"{folder}/lane-{env['IOS_SLIM_LANE']}.env"
     open(path, "w").close()
     if lane.get("down"):
@@ -64,6 +63,9 @@ def answer(root, command, udid, env, ended, problems):
 def use(root, n):
     """Marks a use: a file, and what it says now. It is there until `lane.down` runs (`ios-slim uninstall` asks)."""
     path, words = f"{config.HOME}/lane-{n}-{config.project_key(root)}.used", f"{uuid.uuid4().hex} {root}"
+    until = time.monotonic() + DOWN
+    while os.path.exists(path + ".down") and time.monotonic() < until:   # it would stop what `lane.up` is about to start
+        time.sleep(0.1)
     with open(path, "w") as f:
         f.write(words)
     return path, words
@@ -71,7 +73,8 @@ def use(root, n):
 
 def down_when_idle(root, n, udid, lane):
     """Leaves a `sleep` that runs `lane.down` afterwards, unless the lane is used again before that."""
-    subprocess.Popen(["/bin/sh", "-c", 'sleep "$1"; [ "$(cat "$2")" != "$3" ] || { rm "$2"; exec /bin/bash -c "$4"; }', "ios-slim",
+    subprocess.Popen(["/bin/sh", "-c", 'sleep "$1"; [ "$(cat "$2")" != "$3" ] || { mv "$2" "$2.down"; /bin/bash -c "$4"; rm "$2.down"; }',
+                      "ios-slim",
                       str(lane.get("idle", 1800)), *use(root, n), lane["down"]],
                      cwd=root, env={**os.environ, "IOS_SLIM_LANE": n, "SIM_UDID": udid},
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

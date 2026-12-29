@@ -4,8 +4,9 @@
 .ios-slim.json in a project: how to build and test it. Without one, `ios-slim test` works out what it can and says what it can't.
 Never trust one found above the caller's folder unless the caller owns it: its commands are run.
 """
-import contextlib, glob, hashlib, json, os, shlex, stat, subprocess
+import contextlib, errno, glob, hashlib, json, os, shlex, stat, subprocess
 
+from . import xclog
 from .machine import HOME, sysctl_int
 
 SCRATCH = f"/tmp/ios-slim-{os.getuid()}"
@@ -47,6 +48,14 @@ PROJECT = {
 def explain(error):
     if isinstance(error, RuntimeError) or (isinstance(error, SystemExit) and isinstance(error.code, str)):
         return str(error).removeprefix("ios-slim: ")
+    if isinstance(error, FileNotFoundError) and error.filename in ("xcodebuild", "xcrun"):
+        return f"can't find {error.filename}. Check PATH and DEVELOPER_DIR, then run `ios-slim doctor`"
+    if isinstance(error, OSError) and error.errno in (errno.EACCES, errno.EROFS) and error.filename:
+        path = os.path.abspath(error.filename)
+        if HOME.startswith(path + "/") or path == HOME or path.startswith(HOME + "/"):
+            return f"can't write {path}. Run as a user with a writable home directory and check permissions on {HOME}"
+        if error.errno == errno.EROFS:
+            return f"{path} is read-only. Run in a writable checkout"
     if isinstance(error, PermissionError) or (isinstance(error, OSError) and "Operation not permitted" in str(error)):
         return (f"can't write {error.filename or HOME}: this shell is sandboxed. Run the same command outside the sandbox "
                 "(ask the user if you must).\nDon't set IOS_SLIM_HOME to get around this: a second queue would use "
@@ -73,6 +82,8 @@ def _private(path):
 
 
 def ensure_home():
+    if os.environ.get("HOME") == "" and not os.environ.get("IOS_SLIM_HOME"):
+        raise RuntimeError("HOME is empty. Set HOME to the user's writable home directory")
     return _private(HOME)
 
 
@@ -112,6 +123,11 @@ def _check(path, key, value, default):
         fine = value >= 0
     if fine and kind is list:
         fine = all(isinstance(v, str) for v in value)
+    if fine and key == "build":
+        for flag in ("-test-iterations", "-run-tests-until-failure", "-retry-tests-on-failure", "-test-repetition-relaunch-enabled"):
+            if flag in value:
+                raise SystemExit(f'ios-slim: remove {flag} from "build" in {path}. Use `ios-slim test --repeat N` for fixed rounds '
+                                 'or `xcodebuild test` for other repetition modes')
     if fine and key == "name":
         fine, words[str] = value.startswith("ios-slim"), 'a name starting with "ios-slim"'
     if fine and key == "lane":
@@ -152,9 +168,22 @@ def list_dir(folder):
     return []
 
 
+def read_cache(path, default):
+    with contextlib.suppress(OSError, ValueError), open(path) as f:
+        return json.load(f)
+    return default
+
+
+def git(root, *args):
+    try:
+        return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True)
+    except FileNotFoundError:
+        return subprocess.CompletedProcess(args, 1, "")
+
+
 def project_key(root):
     """The same for every checkout of a project, so a new one knows how long its tests take."""
-    out = subprocess.run(["git", "rev-parse", "--git-common-dir", "--show-prefix"], cwd=root, capture_output=True, text=True)
+    out = git(root, "rev-parse", "--git-common-dir", "--show-prefix")
     common, _, prefix = out.stdout.partition("\n")
     at = os.path.realpath(os.path.join(root, common)) + "/" + prefix.strip() if out.returncode == 0 else os.path.realpath(root)
     return hashlib.sha256(at.encode()).hexdigest()[:12]
@@ -176,10 +205,9 @@ def project():
 
 def deeper(root):
     """Hints only. Without git don't walk a whole tree of dependencies."""
-    try:
-        files = subprocess.check_output(["git", "ls-files", "-co", "--exclude-standard", "-z", "--", "*.xcodeproj/*", "*.xcworkspace/*"],
-                                        cwd=root, stderr=subprocess.DEVNULL, text=True).split("\0")
-    except (FileNotFoundError, subprocess.CalledProcessError):
+    out = git(root, "ls-files", "-co", "--exclude-standard", "-z", "--", "*.xcodeproj/*", "*.xcworkspace/*")
+    files = out.stdout.split("\0")
+    if out.returncode:
         files = (os.path.relpath(p, root) for depth in (2, 3)
                  for p in glob.iglob(os.path.join(glob.escape(root), "*/" * depth + "*.xc*")))
     folders = set()
@@ -195,13 +223,18 @@ def deeper(root):
     return sorted(folders)
 
 
-def schemes(root, which):
-    out = subprocess.run(["xcodebuild", "-list", "-json", *which], cwd=root, capture_output=True, text=True)
+def schemes(root, which, build=()):
+    flags = [arg for arg in build if arg in ("-skipMacroValidation", "-skipPackagePluginValidation")]
+    out = subprocess.run(["xcodebuild", "-list", "-json", *which, *flags], cwd=root, capture_output=True, text=True)
     try:
-        listed = json.loads(out.stdout[out.stdout.index("{"):])
+        if not out.returncode:
+            listed = json.loads(out.stdout[out.stdout.index("{"):])
+            return (listed.get("workspace") or listed.get("project") or {}).get("schemes", [])
     except ValueError:
-        raise SystemExit("ios-slim: xcodebuild -list failed: " + out.stderr.strip()[-400:])
-    return (listed.get("workspace") or listed["project"])["schemes"]
+        pass
+    reason = (out.stdout + "\n" + out.stderr).strip()[-400:]
+    hint = xclog.hint(reason) or "Check the project in Xcode."
+    raise SystemExit(f'ios-slim: xcodebuild -list failed. {hint} To skip listing, set "scheme" in {FILE}: {reason}')
 
 
 def project_candidates(root):
@@ -231,6 +264,8 @@ def find_xcode(root, c):
             missing = f"ios-slim: no .xcodeproj or .xcworkspace in {root} or one level below. "
             folders = deeper(root)
             if folders:
+                if os.path.exists(file):
+                    raise SystemExit(missing + f'Found in {", ".join(folders)}. Set "project" or "workspace" to its path in {file}')
                 raise SystemExit(missing + "Run `ios-slim test` in: " + ", ".join(folders))
             hint = "If a tool makes the project, set its command. " + suggest("prepare", "tuist generate --no-open")
             if os.path.isfile(os.path.join(root, "Package.swift")):
@@ -245,7 +280,7 @@ def find_xcode(root, c):
         c[keys.pop()] = paths[0]
     which = ["-workspace", c["workspace"]] if c["workspace"] else ["-project", c["project"]]
     if not c["scheme"]:
-        choices = schemes(root, which)
+        choices = schemes(root, which, c["build"])
         name = os.path.splitext(os.path.basename(which[1]))[0]
         if len(choices) > 1 and name in choices:
             choices = [name]

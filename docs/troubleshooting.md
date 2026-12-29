@@ -32,6 +32,11 @@ A build's output is in `.ios-slim/build.log`, that of `"prepare"` in `.ios-slim/
 - **`no .xcodeproj or .xcworkspace in`, `more than one Xcode project`, `which scheme?`:** run it where the project is, or put `"project"` or
   `"workspace"`, and `"scheme"`, in `.ios-slim.json`. The `run:` line says which scheme it took.
 - **`test plans (`:** the scheme has several. Say `--plan NAME`, or set `"plan"`.
+- **Repeat until failure or retry on failure:** use `xcodebuild test`. `ios-slim test --repeat N` asks for a fixed number of rounds.
+- **Parallel or random order:** ios-slim turns off Xcode's parallel runners and sorts UI classes. For Xcode's order use `xcodebuild test`.
+- **Two test targets with the same target or product name:** use separate schemes or give them different names.
+- **Watch tests:** ios-slim lends an iOS simulator, not a paired watch. Use Xcode for tests that need the watch.
+- **Rosetta-only dependencies:** the simulator build is arm64. Get arm64 simulator builds of the dependencies or use Xcode.
 - **A tool makes the project:** set `"prepare"`, e.g. `"xcodegen generate"`, `"tuist generate --no-open"` or `"cd ios && pod install"`.
 - **`has no tests to run; add a test target to its Test action`:** the scheme needs a target with XCTest, XCUITest or Swift Testing there.
 - **`no iOS simulator runtime here has an`:** `xcodebuild -downloadPlatform iOS` is a large download. Or name a device that you have: `"device"` in
@@ -201,7 +206,7 @@ here, both system alerts). With many, use `--without waits` and report it.
 
 | | Tried | Not tried |
 |---|---|---|
-| Mac | M1 Max with 32 GB. GitHub's `macos-26` runner with 3 cores: 2.8 times as fast there | Any other |
+| Mac | M1 Max with 32 GB. GitHub's `macos-26` runner with 3 cores: 2.6 times as fast there | Any other |
 | Xcode | 27.3, 26.6 | Others |
 | Simulator | iPhone with iOS 27.2 or 26.5 | Other versions, iPad |
 | CI | GitHub Actions | Xcode Cloud and others |
@@ -210,6 +215,8 @@ here, both system alerts). With many, use `--without waits` and report it.
 then one class with and without `--without all`, and report what differs.
 
 ## CI
+
+Use an account with a writable home directory. Without a login session, check that `xcrun simctl list` works as that account first.
 
 Set `{"off": 0}` in `~/.cache/ios-slim/config.json`. Keep that folder between jobs if you can. Otherwise add `--without speed`: the speed library is
 used only from the second run on, and the first one pays for its check. Upload `junit.xml`. On a small machine that is always busy, add `"idle": 0`

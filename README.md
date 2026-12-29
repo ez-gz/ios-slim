@@ -1,23 +1,27 @@
 # ios-slim
 
-Runs the iOS UI tests you already have faster, and shares one Mac's simulators between all your coding agents.
+Makes your existing iOS UI tests run faster, and lets all your coding agents share one Mac's simulators.
 
-<p align="center"><img width="480" src="docs/images/side-by-side.gif" alt="Two simulators side by side run the same 14 tests. ios-slim test is done after 30 s, xcodebuild test after 170 s."></p>
+<p align="center"><img width="400" src="docs/images/side-by-side.gif" alt="Two simulators side by side run the same 14 tests. ios-slim test is done after 30 s, xcodebuild test after 170 s."></p>
 
-The same 14 tests of a small [demo app](examples/Demo), filmed one after the other on a quiet Mac. The film runs 8 times as fast, the clocks show real
-seconds.
+One run of the 14 tests of a small [demo app](examples/Demo), filmed and shown 8 times as fast. The averages of three runs are below. The right
+side is the fourth bar: animations are off, and the app resets itself instead of being launched for each test.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-dark.svg">
-  <img src="docs/images/speed-light.svg" alt="Time from the command to the result, 14 tests: xcodebuild test 194 s, on 2 simulators 164 s; ios-slim with the app unchanged 113 s, with 1 setting and 1 file added 31 s, the same on 2 simulators 23 s.">
+  <img src="docs/images/speed-light.svg" alt="Time from the command to the result, 14 tests: xcodebuild test 194 s, on 2 simulators 164 s; ios-slim with the app unchanged 113 s, with animations off and an app that resets itself 31 s, the same on 2 simulators 23 s.">
 </picture>
 
-- **With nothing changed in your project** you get the third bar: ios-slim stops the waiting that XCTest does between two steps.
-- **For the fourth,** put `{"animations": "off"}` into `.ios-slim.json`, and [one file](kit/SlimReset.swift) into your app. The app then starts over in
-  place instead of being launched for each test. In a release build the file does nothing.
+- **With nothing changed in your project** you get the third bar. In the simulator only, ios-slim loads a library into the test runner and one into
+  the app. They cut the waiting that XCTest does between two steps.
+- **For the fourth,** put `{"animations": "off"}` into `.ios-slim.json` and [one file](kit/SlimReset.swift) into your app, and write a function that
+  clears what the app remembers. What that misses leaks into the next test. In a release build the file does nothing.
+- **A few tests may need a fix.** One that reads `.exists`, `.label` or `.count` right after a tap can fail here, because the tap returns sooner. It
+  needs a `waitForExistence`.
 
-That is 6 times as fast as Xcode on one simulator, and [2.8 times on GitHub's Macs](docs/evidence.md#another-mac-githubs) with their 3 cores. It is one
-small app, though: tests that wait little gain less. [How it was measured, and what is not proven](docs/evidence.md).
+The fourth bar is 6 times as fast as Xcode on one simulator, and [2.6 times on GitHub's Macs](docs/evidence.md#another-mac-githubs) with their 3
+cores. It is one small SwiftUI app, though: tests that wait little gain less, and nobody has timed UIKit, React Native or Flutter. [How it was
+measured, and what is not proven](docs/evidence.md).
 
 ## Set it up
 
@@ -27,19 +31,20 @@ You need a Mac with Apple silicon and Xcode with an iOS simulator. Paste this to
 Clone https://github.com/ez-gz/ios-slim to ~/ios-slim, read docs/setup.md in it, and set up ios-slim for this project.
 ```
 
-It times one of your test classes with and without ios-slim, and tells you whether it is worth keeping. It asks before it changes your
+It times one of your test classes with ios-slim's speedups on and off, and tells you whether it is worth keeping. It asks before it changes your
 app or its tests. [The guide it follows](docs/setup.md) also says how to undo everything.
 
 Or do it yourself. There are no packages, no server and no `sudo`:
 
 ```sh
 git clone https://github.com/ez-gz/ios-slim ~/ios-slim
-~/ios-slim/bin/ios-slim install   # also after a git pull, to update
 cd /path/to/your/app              # the folder with the Xcode project or workspace
-ios-slim test
+~/ios-slim/bin/ios-slim test
+~/ios-slim/bin/ios-slim install   # to keep it: puts `ios-slim` on your PATH and tells your agents. Again after a git pull
 ```
 
-If the project has several schemes, or XcodeGen or Tuist makes it, a message says which line `.ios-slim.json` needs.
+With several schemes it takes the one named like the project, or asks which. If something is missing, a message says which line `.ios-slim.json`
+needs.
 
 So far it has run on an M1 Max and on GitHub's Macs, with Xcode 27.3 and 26.6 ([tried and not tried](docs/troubleshooting.md#tried-and-not-tried)).
 
@@ -66,17 +71,19 @@ only those again: ios-slim test --failed
 RESULT: failed
 ```
 
-The last line is `RESULT: passed` only if no test you asked for failed or went missing.
+The last line is `RESULT: passed` only if no test you asked for failed or went missing. Where that is safe, a test that stalls gets a second try,
+and a tap that the app says was lost is made again. The report names both.
 
 ## How it gets faster
 
-- **Tests wait for changes, not for time.** XCTest looks once a second. ios-slim looks when the app's screen has changed.
-- **The app starts over instead of being launched** for each test, if you give it [one file](docs/fast-tests.md#start-over-instead-of-launching-the-app).
+- **Tests wait for changes, not for time.** XCTest looks about once a second, ios-slim when the app's screen has changed.
+- **The app starts over instead of being launched** for each test, if you give it [one
+  file](docs/fast-tests.md#start-over-instead-of-launching-the-app).
 - **Several simulators share the test classes**, as many as the Mac has room for.
 - **Up to 90 iOS services that tests don't need are off** in the simulators.
 - **Agents take turns.** Whoever has used the simulators least goes first, and a killed run gives its simulator back.
 
-[How it works](docs/how-it-works.md) has every technique with what it gained, and why a pass can be believed.
+[How it works](docs/how-it-works.md) has every technique with what it gained, and why you can trust a pass.
 
 ## When to use something else
 
@@ -90,8 +97,9 @@ The last line is `RESULT: passed` only if no test you asked for failed or went m
 
 ## What it does to your Mac
 
-- **Loads two libraries** into the app and the test runner while tests run. They replace private methods of XCTest and UIKit, so a new Xcode
-  can break a part. That part is then left out and named. What you build and ship doesn't contain them.
+- **Loads two libraries** into the app and the test runner while tests run. They replace private methods of XCTest and UIKit, and four
+  functions of the Swift runtime and the system's loader, so a new Xcode can break a part. That part is then left out
+  and named. What you build and ship doesn't contain them.
 - **Makes simulators** called `ios-slim 1`, `ios-slim 2` and so on, and leaves yours alone. They shut down half an hour after the last run.
 - **Tells your agents,** in every project on this Mac, so that they share the simulators. `install` copies a
   [skill](skills/ios-simulator-tests/SKILL.md) to `~/.agents/skills` and `~/.claude/skills`, and links the command into `~/.local/bin`.

@@ -104,7 +104,6 @@ def finish(state, now, job_id):
         for n in core.lanes_of(state, job_id):
             hand_back(state, now, n)
         core.leave(state, now, job_id)
-        state["ended"] = now
 
 
 def hand_back(state, now, n, broken=False):
@@ -124,6 +123,7 @@ def hand_back(state, now, n, broken=False):
         with contextlib.suppress(OSError):
             os.remove(f"{job['yield_dir']}/yield-{n}")
     core.give_back(state, now, n, broken)
+    state["ended"] = now   # not when somebody stops waiting: that would put off the first simulator of the others
 
 
 def tell_yields(state):
@@ -187,13 +187,18 @@ def kind_of_simulator(listed, device):
     runtimes = sorted((r for r in listed.get("runtimes", []) if r["isAvailable"] and ".iOS-" in r["identifier"]),
                       key=lambda r: [int(x) for x in r["version"].split(".")])
     if not device:
-        plain = []
-        for runtime in runtimes:
-            for name in device_names(runtime):
-                if name.startswith("iPhone ") and name[7:].isdigit():
-                    plain.append(int(name[7:]))
+        plain = [int(name[7:]) for runtime in runtimes for name in device_names(runtime)
+                 if name.startswith("iPhone ") and name[7:].isdigit()]
         device = f"iPhone {max(plain)}" if plain else "iPhone"
     return device, next((r for r in reversed(runtimes) if device in device_names(r)), None)
+
+
+def require_runtime(listed, device):
+    device, runtime = kind_of_simulator(listed, device)
+    if not runtime:
+        raise Refused(f'no iOS simulator runtime here has an {device}. `xcodebuild -downloadPlatform iOS` gets one, or set '
+                      f'"device" in {HOME}/config.json')
+    return device, runtime["identifier"]
 
 
 def simulator(n):
@@ -202,11 +207,7 @@ def simulator(n):
     if c["devices"]:
         return c["devices"][int(n) - 1]
     listed = json.loads(simctl("list", "-j").stdout)
-    device, runtime = kind_of_simulator(listed, c["device"])
-    if not runtime:
-        raise Refused(f'no iOS simulator runtime here has an {device}. `xcodebuild -downloadPlatform iOS` gets one, or set '
-                      f'"device" in {HOME}/config.json')
-    newest = runtime["identifier"]
+    device, newest = require_runtime(listed, c["device"])
     name, kind = f'{c["name"]} {n}', next(d["identifier"] for d in listed["devicetypes"] if d["name"] == device)
     fit, old = [], []
     for ios, some in listed["devices"].items():
@@ -234,7 +235,7 @@ def discard(one, n):
         lanes = state["lanes"]
         held = held_elsewhere(lanes, n, one["udid"])
         last = lanes.get(n, {}).get("udid") == one["udid"]
-    if held or not one.get("isAvailable", True):
+    if held or one["udid"] in config.mac()["devices"] or not one.get("isAvailable", True):
         return
     if last or one.get("state") == "Shutdown":
         with contextlib.suppress(subprocess.SubprocessError):

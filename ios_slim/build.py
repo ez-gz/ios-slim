@@ -1,6 +1,7 @@
 """Build the project and the injected libraries for runner.py. Doctor also builds the libraries.
 Never reuse a build after its inputs changed or a rebuild failed."""
-import contextlib, fnmatch, functools, hashlib, json, os, re, shutil, subprocess, threading, time
+import contextlib, fnmatch, functools, hashlib, json, os, plistlib, re, shutil, subprocess, threading, time
+import xml.etree.ElementTree as ET
 
 from . import child, config, queue, slim, xclog
 
@@ -35,9 +36,9 @@ def minutes(what, say):
 def files(root, ignore):
     """What a build may read, as seen from `root`: the whole git repository's files, because the code may be beside the project
     ("../../packages/..."). Walk the project too if git ignores it."""
-    out = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z", ":/"], cwd=root, capture_output=True, text=True)
+    out = config.git(root, "ls-files", "-co", "--exclude-standard", "-z", ":/")
     names = [] if out.returncode else out.stdout.split("\0")
-    if out.returncode or subprocess.run(["git", "check-ignore", "-q", "."], cwd=root, capture_output=True).returncode == 0:
+    if out.returncode or not config.git(root, "check-ignore", "-q", ".").returncode:
         for at, dirs, found in os.walk(root):
             dirs[:] = [d for d in dirs if d not in (".git", ".ios-slim", "DerivedData", "build")]
             names += [os.path.relpath(os.path.join(at, f), root) for f in found]
@@ -58,6 +59,25 @@ def fingerprint(root, names, *more):
     return seen.hexdigest()
 
 
+def project_files(package):
+    """What a project or workspace says of the build, also in the projects that a workspace names. Git may ignore any of it: a made
+    project, your own schemes."""
+    found = [os.path.join(at, f) for at, _, names in os.walk(package) for f in names
+             if "xcuserdata" not in at.split(os.sep) or f.endswith(".xcscheme")]
+
+    def named(node, folder):
+        for item in node:
+            kind, _, place = item.get("location", "").partition(":")
+            path = os.path.normpath(os.path.join(os.path.dirname(package) if kind == "container" else folder, place))
+            if item.tag == "FileRef" and path.endswith(".xcodeproj"):
+                found.extend(project_files(path))
+            named(item, path)
+    if package.endswith(".xcworkspace"):
+        with contextlib.suppress(OSError, ET.ParseError):
+            named(ET.parse(package + "/contents.xcworkspacedata").getroot(), os.path.dirname(package))
+    return found
+
+
 def definitions(root, names, prepare):
     """Follow includes from standard project files and those named in `prepare`. Extra matches only cost a rebuild."""
     found, new = [], [n for n in names if PROJECT_INPUTS.fullmatch(n) or os.path.basename(n.rstrip("/")) in prepare]
@@ -71,18 +91,14 @@ def definitions(root, names, prepare):
 
 @functools.lru_cache(None)
 def xcode_version():
-    return subprocess.run(["xcodebuild", "-version"], capture_output=True, text=True).stdout
-
-
-def look_for_runtime():
-    """Without an iOS to test on, a build is minutes for nothing."""
-    settings = config.mac()
-    if not settings["devices"]:
-        listed = subprocess.run(["xcrun", "simctl", "list", "-j"], capture_output=True, text=True, check=True).stdout
-        device, available = queue.kind_of_simulator(json.loads(listed), settings["device"])
-        if not available:
-            raise SystemExit(f'no iOS simulator runtime here has an {device}. `xcodebuild -downloadPlatform iOS` gets one, '
-                             f'or set "device" in {config.HOME}/config.json')
+    """The build and its location: two copies of the same Xcode have different SDK paths."""
+    out = subprocess.run(["xcodebuild", "-version"], capture_output=True, text=True)
+    if out.returncode or not out.stdout.strip():
+        raise SystemExit("check DEVELOPER_DIR and `xcode-select -p`, then run `ios-slim doctor`: " + out.stderr.strip()[-400:])
+    developer = os.environ.get("DEVELOPER_DIR")
+    if not developer and shutil.which("xcode-select"):
+        developer = subprocess.run(["xcode-select", "-p"], capture_output=True, text=True).stdout.strip()
+    return out.stdout + "\n" + (developer or "")
 
 
 def libraries(say):
@@ -132,16 +148,17 @@ def for_testing(root, settings, work, say):
     """Path of the .xctestrun, built again only if something changed."""
     derived, stamp = work + "/build", work + "/built.json"
     names = files(root, settings["ignore"])
-    last = {}
-    with contextlib.suppress(OSError, ValueError), open(stamp) as f:
-        last = json.load(f)
+    last = config.read_cache(stamp, {})
     names, makes = prepare_project(root, settings, work, last, names, say)
     which = config.find_xcode(root, settings)   # in a new checkout `prepare` has only just made it
-    current = fingerprint(root, names, os.path.realpath(root), which, settings["scheme"], settings["plan"], settings["prepare"],
-                          settings["build"], settings["compileCache"], xcode_version())
+    made_by = sorted(project_files(os.path.join(root, which[1])))
+    current = fingerprint(root, names + made_by, os.path.realpath(root), which, settings["scheme"], settings["plan"],
+                          settings["prepare"], settings["build"], settings["compileCache"], xcode_version())
     if last.get("fingerprint") == current and os.path.exists(last.get("xctestrun", "")):
         return last["xctestrun"]
-    look_for_runtime()
+    mac = config.mac()
+    if not mac["devices"]:   # without an iOS to test on, a build is minutes for nothing
+        queue.require_runtime(json.loads(queue.simctl("list", "-j", timeout=None).stdout), mac["device"])
     command = build_command(root, derived, which, settings, say)
     products = derived + "/Build/Products"
     for old in config.list_dir(products):
@@ -154,17 +171,17 @@ def for_testing(root, settings, work, say):
         turn = queue.take_turn("build", say=say)   # two compiles at once take longer than one after the other, and stall the Mac
     start = time.time()
     say(f"building: {os.path.relpath(work)}/build.log has the output")
-    try:
-        with open(work + "/build.log", "w") as log, minutes("building", say):
-            code, _ = child.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT)
-    finally:
-        turn.close()
+    with turn, open(work + "/build.log", "w") as log, minutes("building", say):
+        code, _ = child.run(command, cwd=root, stdout=log, stderr=subprocess.STDOUT)
     made = [os.path.join(products, n) for n in config.list_dir(products) if n.endswith(".xctestrun")]
     if code:
         with open(work + "/build.log", errors="replace") as f:
             text = f.read()
-        for line in xclog.build_errors(text)[:20] or text.splitlines()[-15:]:
+        errors = xclog.build_errors(text)[:20] or text.splitlines()[-15:]
+        for line in errors:
             print(line.replace("/^src", root))   # whole: xcodebuild names the target at the end
+        hint = xclog.hint("\n".join(errors))
+        if hint: say(hint)
         raise BuildFailed(f"(build, {time.time() - start:.0f} s). All of it: {os.path.relpath(work)}/build.log")
     path = select_plan(root, settings, which, made)
     with open(stamp, "w") as f:
@@ -178,14 +195,20 @@ def select_plan(root, settings, which, made):
     if not made:
         others = []
         with contextlib.suppress(SystemExit):
-            others = [s for s in config.schemes(root, which) if s != settings["scheme"]]
+            others = [s for s in config.schemes(root, which, settings["build"]) if s != settings["scheme"]]
         hint = f'. The others are {", ".join(others[:20])}' if others else ""
         raise SystemExit(f'the scheme "{settings["scheme"]}" has no tests to run; add a test target to its Test action, '
                          f'or name another scheme in {config.FILE}: {{"scheme": "NAME"}}{hint}')
-    made.sort(key=os.path.getmtime)
     if len(made) > 1:
-        plans = sorted(os.path.basename(m).split("_iphonesimulator")[0].replace(settings["scheme"] + "_", "", 1) for m in made)
-        raise SystemExit(f'the scheme has {len(made)} test plans ({", ".join(plans)}). '
+        plans = {}
+        for path in made:
+            with open(path, "rb") as f:
+                name = plistlib.load(f).get("TestPlan", {}).get("Name")
+            plans[path] = name or os.path.basename(path).split("_iphonesimulator")[0].removeprefix(settings["scheme"] + "_")
+        chosen = [path for path, name in plans.items() if name == settings["plan"]]
+        if len(chosen) == 1:
+            return chosen[0]
+        raise SystemExit(f'the scheme has {len(made)} test plans ({", ".join(sorted(plans.values()))}). '
                          f'Say which: --plan NAME, or "plan": "NAME" in {config.FILE}')
     return made[0]
 
@@ -228,9 +251,8 @@ def check_speed(lib, udid, say):
         code, out = 1, str(error)
     if code == 3:
         raise RuntimeError(out.strip()[-300:])
-    path, known = lib + "/checked.json", {}
-    with contextlib.suppress(OSError, ValueError), open(path) as f:
-        known = json.load(f)
+    path = lib + "/checked.json"
+    known = config.read_cache(path, {})
     with open(path + ".new", "w") as f:
         json.dump({**known, ios: code == 0}, f)
     os.replace(path + ".new", path)

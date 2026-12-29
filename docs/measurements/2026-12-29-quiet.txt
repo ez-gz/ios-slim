@@ -1,0 +1,31 @@
+bench/plain.sh 3 on an otherwise quiet M1 Max, 2026-12-29 00:09 to 00:38. The warm-up runs don't count.
+
+ProductName:		macOS
+ProductVersion:		27.3.1
+BuildVersion:		26C91
+Xcode 27.3
+Build version 27C47
+Apple M1 Max
+34359738368
+
+xcode	warm-up	211 s	exit 0	load 201.79
+xcode-2	warm-up	154 s	exit 0	load 407.11
+ios-slim	warm-up	75 s	exit 0	load 156.10
+ios-slim-2	warm-up	23 s	exit 0	load 116.18
+xcode	1	197 s	exit 0	load 184.74
+xcode-2	1	156 s	exit 0	load 442.88
+ios-slim	1	30 s	exit 0	load 286.15
+ios-slim-2	1	23 s	exit 0	load 225.91
+xcode-2	2	171 s	exit 0	load 392.67
+ios-slim	2	31 s	exit 0	load 250.23
+ios-slim-2	2	23 s	exit 0	load 189.99
+xcode	2	194 s	exit 0	load 138.41
+ios-slim	3	31 s	exit 0	load 106.38
+ios-slim-2	3	23 s	exit 0	load 85.88
+xcode	3	191 s	exit 0	load 124.69
+xcode-2	3	166 s	exit 0	load 415.81
+
+xcode        194 s on average ( 197 194 191 ), 0 failed
+xcode-2      164 s on average ( 156 171 166 ), 0 failed
+ios-slim      31 s on average ( 30 31 31 ), 0 failed
+ios-slim-2    23 s on average ( 23 23 23 ), 0 failed

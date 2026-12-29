@@ -1,4 +1,3 @@
-import json
 from unittest.mock import patch
 
 from ios_slim import lane
@@ -6,6 +5,16 @@ from support import Command, ROOT, Sandbox
 
 
 class TestLane(Command):
+    def test_a_nested_swift_suite_is_not_an_xctest_method(self):
+        self.tool("xcrun", 'while [ "$1" != --path ]; do shift; done; /bin/cat "$2/tests.json"')
+        result, _ = self.finish(self.launch("nested", "Unit/Shelf/Inner"))
+        self.assertEqual(list(result["tests"]), ["Unit/Shelf/Inner/holds()"])
+
+    def test_a_deployment_target_error_says_how_to_get_a_newer_runtime(self):
+        _, out = self.finish(self.launch("deployment", "UI"), 1)
+        self.assertIn("deployment target", out)
+        self.assertIn("-downloadPlatform iOS", out)
+
     def test_stall_retries_only_unfinished_and_names_it(self):
         result, out = self.finish(self.launch("stall", "UI"))
         self.assertEqual([c["skip"] for c in self.calls()], [[], ["UI/Alpha/testOne"]])
@@ -31,8 +40,7 @@ class TestLane(Command):
         self.assertIn("FAILED UI/Alpha/testTwo", out)
 
     def test_the_time_limit_counts_after_the_last_test_too(self):
-        settings = self.project / ".ios-slim.json"
-        settings.write_text(json.dumps(dict(json.loads(settings.read_text()), timeout=1)))
+        self.settings(timeout=1)
         _, out = self.finish(self.launch("talks", "UI"), 1)
         self.assertIn("stopped after 1 s", out)
 
@@ -43,8 +51,7 @@ class TestLane(Command):
             self.assertEqual(result["retried"], retried)
 
     def test_a_silent_swift_test_is_a_stall(self):
-        settings = self.project / ".ios-slim.json"
-        settings.write_text(json.dumps(dict(json.loads(settings.read_text()), allowance=1)))
+        self.settings(allowance=1)
         result, out = self.finish(self.launch("quiet", "UI"), 1)
         self.assertEqual(result["tests"]["buy()"]["state"], "failed")
         self.assertIn("stalled: the test runner said nothing", out)

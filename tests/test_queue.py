@@ -78,6 +78,7 @@ class State(Sandbox):
         self.assertIn(f'which scheme? A, B. Add to {settings}: {{"scheme": "ONE OF THESE"}}', str(raised.exception))
 
     def test_deep_projects_are_hints_not_guesses(self):
+        (self.project / config.FILE).unlink()
         for name in ("apps/one/App.xcodeproj/project.xcworkspace", "apps/two/ios/App.xcworkspace",
                      "apps/three/ios/demo/App.xcodeproj", "Pods/Pods.xcodeproj", "apps/Pods/Other.xcodeproj",
                      "Pods.xcodeproj/project.xcworkspace"):
@@ -146,6 +147,12 @@ class State(Sandbox):
 
 
 class Device(Sandbox):
+    def test_one_that_the_user_has_named_since_is_not_deleted(self):
+        self.devices("old")
+        with patch.object(queue, "delete") as delete:
+            queue.discard(dict(udid="old", state="Shutdown"), "1")
+            delete.assert_not_called()
+
     def test_only_ios_slim_names(self):
         path = self.home / "config.json"
         path.write_text('{"name":"iPhone"}')
@@ -321,6 +328,18 @@ class Queue(Sandbox):
         self.assertFalse(list(self.project.glob("yield-*")))
         queue.give(suite, "1")
         self.assertEqual(self.take(other), ("1", "first"))
+
+    def test_others_that_stop_waiting_dont_put_off_the_first_lane(self):
+        with patch("time.time", return_value=time.time()) as clock:
+            with queue.locked() as (state, now):
+                state["room"] = dict(ok=False, healthy=True, at=now)
+            first = self.join()
+            for _ in range(4):
+                clock.return_value += 40
+                queue.done(self.join())
+                with queue.locked() as (state, now):
+                    state["room"]["at"] = now
+            self.assertEqual(self.take(first), ("1", "first"))
 
     def test_pid_reuse_and_grace_only_for_lane_holders(self):
         self.devices("first")
@@ -594,6 +613,14 @@ class Interrupted(Sandbox):
                 if started[pid] and queue.started_at(pid) == started[pid]:
                     with contextlib.suppress(ProcessLookupError):
                         os.kill(pid, signal.SIGKILL)
+
+    def test_killing_the_command_ends_what_it_started(self):
+        p = self.start(*FAKE_RUN, sys.executable, "-S", "-c", TREE, TREE, PYTHONPATH=str(ROOT), STUBBORN="")
+        self.assertTrue(select.select([p.stdout], [], [], 10)[0])
+        command, *rest = map(int, p.stdout.readline().split())
+        os.kill(command, signal.SIGKILL)
+        self.assertEqual(p.wait(timeout=6), 137)
+        self.assertEqual([queue.started_at(pid) for pid in rest], [None, None])
 
     def test_kill(self):
         self.interrupt(signal.SIGKILL)

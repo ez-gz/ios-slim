@@ -171,10 +171,11 @@ class Run:
         env = {"IOS_SLIM_LANE": number, "SIM_UDID": udid}
         try:
             with concurrent.futures.ThreadPoolExecutor(1) as pool:
-                startup = pool.submit(backend.up, results.root, results.folder, plan.settings["lane"], env)
+                hook = plan.settings["lane"]
+                startup = pool.submit(backend.up, results.root, results.folder, hook, env) if hook.get("up") else None
                 lane.boot(udid, plan.settings, results.say)
                 queue.ready(self.job, number)   # booted is all the next simulator waits for
-                given = startup.result()
+                given = startup.result() if startup else {}
             path = plan.lane_copy(worker, udid, given)
         except (Exception, SystemExit) as error:
             results.say(f"lane {number}: did not come up: {config.explain(error) or error}")
@@ -206,8 +207,8 @@ class Run:
             results.problems.append(f"lane {number}: {type(error).__name__}: {error}")
             self.closed = True   # the run has failed, and the next lane may meet the same, for ever
         finally:
-            if plan.settings["lane"].get("down"):   # before the lane is somebody else's, whose use of it stops this
-                backend.down_when_idle(results.root, number, udid, plan.settings["lane"])
+            if hook.get("down"):   # before the lane is somebody else's, whose use of it stops this
+                backend.down_when_idle(results.root, number, udid, hook)
             if self.unchecked != udid:   # the speed check keeps its simulator until the job ends
                 queue.give(self.job, number)
 
@@ -219,9 +220,8 @@ class Run:
         if can_check and "speed" not in plan.settings["without"] and build.speed_check_result(plan.lib, udid) is None:
             self.unchecked = udid
         # No class list, or this lane couldn't take any remaining class. Another lane won't help.
-        if self.classes_left() is None:
-            self.closed = True
-        elif not log.state and not unit and self.classes_left() != 0:
+        left = self.classes_left()
+        if left is None or (left and not log.state and not unit):
             self.closed = True
 
 
@@ -307,6 +307,8 @@ def options(arguments):
         sys.exit(f"{text}; `ios-slim test --help` has the options")
     p.error = usage_error
     args = p.parse_args(arguments)
+    if args.repeat is not None and args.repeat < 1:
+        p.error("--repeat needs a number of rounds, at least 1")
     if args.failed and args.tests:
         p.error(f"--failed picks the tests itself; leave out {' '.join(args.tests)}")
     root, settings = config.project()
@@ -344,11 +346,11 @@ def test(arguments):
             sys.exit(f"no failures on record here{passed}; run the classes you changed, or everything")
     subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
     path = build.for_testing(root, settings, work, say)
-    found = [t for _, t in xctestrun.read_targets(path)]
-    lib = build.libraries(say) if "all" not in settings["without"] and any(map(xctestrun.is_ui, found)) else None
+    targets = xctestrun.read_targets(path)
+    lib = build.libraries(say) if "all" not in settings["without"] and any(xctestrun.is_ui(t) for _, t in targets) else None
     if args.build:
         return 0, "built (no test was run)"
-    for app in {t.get("UITargetAppPath") or t.get("TestHostPath", "") for t in found}:
+    for app in {t.get("UITargetAppPath") or t.get("TestHostPath", "") for _, t in targets}:
         settings["keep"] = sorted(set(settings["keep"]) | set(slim.needs(app.replace("__TESTROOT__", os.path.dirname(path)))))
     runs = sorted(n for n in config.list_dir(work + "/runs") if re.fullmatch(r"\d{8}-\d{6}-\d+", n))
     for name in runs[:-9]:
@@ -358,7 +360,7 @@ def test(arguments):
     say(f"run: {os.path.relpath(folder)} (scheme {settings['scheme']}{', plan ' + settings['plan'] if settings['plan'] else ''})")
     try:
         results = report.Results(root, work, folder)
-        plan = xctestrun.Plan(path, settings, args, lib, folder)
+        plan = xctestrun.Plan(path, targets, settings, args, lib, folder)
         code = Run(plan, results).execute()
         return code, "failed" if code else "passed"
     finally:

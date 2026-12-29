@@ -19,11 +19,17 @@ def targets(run):
     """[(name, settings)] of either format: one entry per target, or test plans with configurations."""
     if "TestConfigurations" not in run:
         return [(name, t) for name, t in run.items() if not name.startswith("__") and isinstance(t, dict)]
-    enabled = []
+    found = []
     for conf in run["TestConfigurations"]:
         if conf.get("IsEnabled", True):
-            enabled.extend((t.get("BlueprintName", "?"), t) for t in conf["TestTargets"])
-    return enabled
+            names = set()
+            for target in conf["TestTargets"]:
+                name = target.get("BlueprintName", "?")
+                if name in names:
+                    raise SystemExit(f"two test targets named {name}. Put them in separate schemes or rename one in Xcode")
+                names.add(name)
+                found.append((name, target))
+    return found
 
 
 def product(name, target):
@@ -84,29 +90,36 @@ def prepare(run, lib, settings, own, given):
 class Plan:
     """One selection shared by every lane. Logs use product names, command arguments use target names."""
 
-    def __init__(self, path, settings, args, lib, folder):
+    def __init__(self, path, targets, settings, args, lib, folder):
         self.path, self.settings, self.args, self.lib = path, settings, args, lib
         self.class_dir = folder + "/classes"
         os.makedirs(self.class_dir + "/taken")
         os.makedirs(self.class_dir + "/tests")
-        self.shares_tests = settings["share"] == "tests" and not args.repeat   # each round is the whole list again
         self.failures = folder + "/failures"
-        targets = read_targets(path)
+        if not targets:
+            raise SystemExit("no enabled test targets. Enable a configuration with tests in the test plan or choose another with --plan")
         products = {name: product(name, t) for name, t in targets}
         self.target_names = {bundle: name for name, bundle in products.items()}
+        if len(self.target_names) != len(products):
+            counts = collections.Counter(products.values())
+            names = sorted(n for n, bundle in products.items() if counts[bundle] > 1)
+            raise SystemExit(f"the log can't tell {', '.join(names)} apart. Give the test targets different product names in Xcode")
         self.every = [(products[name], t) for name, t in targets]
-        args.tests = [rename(products, item) for item in args.tests]
+        if not args.failed:   # those come from a log
+            args.tests = [rename(products, item) for item in args.tests]
         settings["skip"] = [rename(products, item) for item in settings["skip"]]
         known, self.configurations = dict(self.every), collections.Counter(name for name, _ in self.every)
+        # A test claimed in one round must still run in the next.
+        self.shares_tests = settings["share"] == "tests" and not args.repeat and max(self.configurations.values()) == 1
         self.ui, self.unit = [], []
         for item in args.tests or [name for name in known if name not in settings["skip"]]:
             name = item.split("/")[0]
             if name not in known:
-                raise SystemExit(f"no test target {name} (there {'is' if len(known) == 1 else 'are'} {', '.join(known)}). "
-                                 "Name tests as Target, Target/Class or Target/Class/test")
+                raise SystemExit(f"no test target {name} in scheme {settings['scheme']}, which has {', '.join(known) or 'none'}. "
+                                 "Name tests as Target, Target/Class or Target/Class/test. Another scheme: `\"scheme\"` in .ios-slim.json")
             (self.ui if is_ui(known[name]) else self.unit).append(item)
         if not self.ui + self.unit:   # xcodebuild takes no name at all for every test
-            raise SystemExit(f"nothing to run: `skip` leaves out every test target ({', '.join(known) or 'there is none'})")
+            raise SystemExit(f"nothing to run: `skip` leaves out every test target. Name one: {', '.join(known)}")
         self.ui_targets = {item.split("/")[0] for item in self.ui}
         self.swift = {name for name, t in self.every if has_swift_testing(t, os.path.dirname(path))}
         # Swift Testing bypasses XCTest's suites, where the runner library shares classes.
@@ -118,8 +131,8 @@ class Plan:
                            "which can't be shared out")
 
     def may_be_swift(self, item):
-        """Whether what was asked for can have Swift Testing's tests. One of those ends in "()", an XCTest's name can't."""
-        return item.split("/")[0] in self.swift and (item.count("/") < 2 or item.endswith(")"))
+        """A nested suite like Target/Outer/Inner looks just like an XCTest method."""
+        return item.split("/")[0] in self.swift
 
     def rounds(self, test, skips):
         """Count configurations that select this test. Tags are unknowable; Swift Testing doesn't repeat a skip."""

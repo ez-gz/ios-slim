@@ -7,11 +7,13 @@ BUNDLE = re.compile(r"^Test Suite '(All tests|Selected tests)' (passed|failed)")
 TARGET = re.compile(r"^Test Suite '(.+)\.xctest' (started|passed|failed)")
 CASE = re.compile(r"^Test Case '-\[(?:([^ .]+)\.)?(\S+) ([^\]]+)\]' (started|passed|failed|skipped)(?: \(([0-9.]+) seconds\))?")
 ERROR = re.compile(r"^(\S.*?:\d+): error: -\[(?:([^ .]+)\.)?(\S+) ([^\]]+)\] : (.*)")
+WHOLE = r"run with \d+ tests?(?: in \d+ suites?)? (?:passed|failed) after "
 # A test's name can hold any words: "login failed" passed. So the last ones on the line count, those after its last quote.
-SWIFT = re.compile(r'^[^\x00-\x7f] +Test (?!run |case )(".+"|[^"].*?)(?: with \d+ test cases?)? '
+SWIFT = re.compile(r'^[^\x00-\x7f] +Test (?!run started\.|' + WHOLE + r'|case passing \d+ arguments? )'
+                   r'(".+"|[^"].*?)(?: with \d+ test cases?)? '
                    r'(?:(started)\.|(passed|failed) after ([0-9.]+) seconds[^"]*|(skipped)(?:[.:].*)?)$')
-SWIFT_ISSUE = re.compile(r"^✘ Test (?!run with)(.+?) recorded an issue(?: with .*?)? at (\S+): (.*)")
-SWIFT_RUN = re.compile(r"^[^\x00-\x7f] +Test run with (\d+) tests?\b.* (passed|failed) after ")   # known issues use a third symbol
+SWIFT_ISSUE = re.compile(r"^✘ Test (?!run with \d+ tests?\b)(.+?) recorded an issue(?: with .*?)? at (.+?): (.*)")
+SWIFT_RUN = re.compile(r"^[^\x00-\x7f] +Test (?=" + WHOLE + r")run with (\d+) .*?(passed|failed) after ")
 IDLE = re.compile(r"Wait for .* to idle$")
 ALLOWANCE = re.compile(r"^Test Case '-\[(?:([^ .]+)\.)?(\S+) ([^\]]+)\]' exceeded execution time allowance")
 EVIDENCE = re.compile(r"^ios-slim: evidence (.*)")
@@ -257,12 +259,23 @@ def why_stop(log, quiet, bundles, idle_after, silence, swift=0):
 
 def build_errors(text):
     """The errors of a build, each once, the first ones first."""
-    seen = {}
-    for line in map(str.strip, text.splitlines()):
-        # Below an error Swift draws the code, with a | on its left, and says the error again in there.
-        if re.search(r"\b(error|fatal error):", line) and not re.match(r"\d*\s*\|", line):
-            seen[line] = True
-    return list(seen)
+    # Below an error Swift draws the code, with a | on its left, and says the error again in there.
+    errors = (line for line in map(str.strip, text.splitlines())
+              if re.search(r"\berror:|^curl: \(\d+\)", line) and not re.match(r"\d*\s*\|", line))
+    return list(dict.fromkeys(errors))
+
+
+def hint(text):
+    if re.search(r"macro|plug-?in", text, re.I) and re.search(r"enable|trust|validat", text, re.I):
+        return "Review the macro or plugin in Xcode. Enable it only if you trust it."
+    if re.search(r"deployment target|requires iOS [0-9]|minimumOSVersion", text, re.I):
+        return "Check the minimum iOS. For a newer simulator runtime, ask before running `xcodebuild -downloadPlatform iOS`."
+    if re.search(r"\bsigning|codesign|provisioning profile", text, re.I):
+        return "Check Signing & Capabilities for the failing target in Xcode, with an iOS simulator selected."
+    if re.search(r"could not resolve host|network is unreachable|not connected to the internet", text, re.I):
+        return "Check network access for the build script or package download, then try again."
+    if re.search(r"\bscheme\b.*(configured|shared|found|exist)|does not contain a scheme", text, re.I):
+        return 'Share the scheme in Xcode, check its Test action and set "scheme" in .ios-slim.json.'
 
 
 def merged_state(logs):

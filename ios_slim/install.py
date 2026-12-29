@@ -20,11 +20,13 @@ def skills():
 
 
 def ours(path):
+    """By its name and what it is about: a skill of your own may have the same name."""
     if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
         return False
     try:
-        lines = path.read_text().splitlines()
-        if not lines or lines[0] != "---" or "---" not in lines[1:]:
+        text = path.read_text()
+        lines = text.splitlines()
+        if "ios-slim" not in text or not lines or lines[0] != "---" or "---" not in lines[1:]:
             return False
         for line in lines[1:]:
             if line == "---":
@@ -106,7 +108,7 @@ def clean_home(home):
         if path.is_symlink():
             continue
         if path.is_file() and re.fullmatch(r"state\.json(\.new|\.broken)?|keep\.json(\.\d+)?|hangs\.jsonl|stopped|"
-                                           r"lane-\d+-[a-f0-9]{12}\.used", path.name):
+                                           r"lane-\d+-[a-f0-9]{12}\.used(\.down)?", path.name):
             path.unlink()
             removed(path)
         if path.name == ".compiled" and path.is_dir():

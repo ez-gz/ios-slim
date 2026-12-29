@@ -88,8 +88,10 @@ def needs(app):
             if os.path.isfile(binary):
                 out = subprocess.run(["otool", "-L", binary], capture_output=True, text=True).stdout
                 found |= {FRAMEWORKS[f] for f in re.findall(r"/(\w+)\.framework/", out) if f in FRAMEWORKS}
-    if any(name.endswith(".appex") for name in config.list_dir(app + "/PlugIns")):
-        found.add("widgets")
+    for name in config.list_dir(app + "/PlugIns"):
+        if name.endswith(".appex"):
+            found.add("widgets")
+            found.update(needs(os.path.join(app, "PlugIns", name)))
     return sorted(found)
 
 

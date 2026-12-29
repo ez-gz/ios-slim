@@ -1,0 +1,18 @@
+KINDS="xcode unchanged ios-slim" bench/plain.sh 3 on the same Mac, 2026-12-29 01:17 to 01:44, while another project ran tests too.
+
+xcode	warm-up	273 s	exit 0	load 275.71
+unchanged	warm-up	203 s	exit 0	load 221.76
+ios-slim	warm-up	36 s	exit 0	load 215.00
+xcode	1	180 s	exit 0	load 163.72
+unchanged	1	110 s	exit 0	load 145.31
+ios-slim	1	32 s	exit 0	load 180.19
+unchanged	2	119 s	exit 0	load 161.39
+ios-slim	2	33 s	exit 0	load 160.76
+xcode	2	183 s	exit 0	load 138.64
+ios-slim	3	32 s	exit 0	load 171.94
+xcode	3	242 s	exit 0	load 281.56
+unchanged	3	109 s	exit 0	load 132.25
+
+xcode        202 s on average ( 180 183 242 ), 0 failed
+unchanged    113 s on average ( 110 119 109 ), 0 failed
+ios-slim      32 s on average ( 32 33 32 ), 0 failed
