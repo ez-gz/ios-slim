@@ -208,9 +208,14 @@ One run each, 300 tests of the private app, the Mac free:
 | 6 | 361 s | 1,722 s | 3 |
 
 From four to six the run got 7% shorter, each test 22% longer, and tests began to fail. A later pair, with a faster speed library and a quiet Mac: 5
-took 399 s and 4 took 472 s (353 tests, one run each, 0 failed, nothing swapped, CPU 93% and 84% busy). So on 8 fast cores four is the safe default,
-and `{"lanes": 5}` in `~/.cache/ios-slim/config.json` is worth a try if nobody works on the Mac meanwhile. On four simulators a test took ~1.2 times
-as long as on two.
+took 399 s and 4 took 472 s (353 tests, one run each, 0 failed, nothing swapped, CPU 93% and 84% busy). On four simulators a test took ~1.2 times as
+long as on two.
+
+**The sixth isn't worth it.** Two runs each in turns, 2026-12-29, 355 tests, nothing else on the Mac: 5 took 349 and 347 s, 6 took 325 and 330 s. That
+is 6% less, but of all four runs with six on that day three had a failure by chance, and of four with five none. The limit was the CPU, 88% busy with
+five and 95% with six. Memory wasn't: 39% was free at the lowest.
+
+So on 8 fast cores four is the safe default, and `{"lanes": 5}` in `~/.cache/ios-slim/config.json` is worth a try if nobody works on the Mac meanwhile.
 
 ## Checks that count
 
