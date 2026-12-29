@@ -61,12 +61,14 @@ class Run:
         told = {name.replace("/", ".") for name in self.classes()}
         if not told:
             return None
+        # A name too long for a file, or a full disk: nobody can take those, and whoever comes to them runs them.
+        ran = {name.replace("/", ".") for name in xclog.merged_state(self.results.logs)}
         taken, count = set(config.list_dir(self.plan.class_dir + "/taken")), 0
         for name in told:
-            waiting = int(name not in taken)   # if there is no list: tests aren't shared, or nobody has come to the class
+            waiting = int(name not in taken and not any(test.startswith(name + ".") for test in ran))   # if there is no list: tests aren't shared, or nobody has come to the class
             with contextlib.suppress(OSError):
                 with open(f"{self.plan.class_dir}/tests/{name}") as f:
-                    waiting = sum(f"{name} {test}" not in taken for test in f.read().splitlines())
+                    waiting = sum(f"{name} {test}" not in taken and f"{name}.{test}" not in ran for test in f.read().splitlines())
             count += waiting >= (4 if name in taken else 1)
         return count
 
@@ -78,7 +80,9 @@ class Run:
 
     def execute(self):
         what = " ".join(self.plan.args.tests) or "all tests"
-        self.job = queue.join(os.getpid(), 1, what, tag=config.project_key(self.results.root), yield_dir=self.plan.class_dir)
+        # Who gives way does so in one configuration. In the next its new runner would take the classes that it had left.
+        self.job = queue.join(os.getpid(), 1, what, tag=config.project_key(self.results.root),
+                              yield_dir=self.plan.class_dir if max(self.plan.configurations.values()) == 1 else None)
         futures, shared_before = [], False
         with contextlib.suppress(OSError):
             with open(self.results.work + "/shares") as f:
@@ -120,7 +124,8 @@ class Run:
             self.stop_children()
             if self.guard:
                 self.guard.kill()
-            queue.done(self.job, say=self.results.say)
+            if all(future.done() for future in futures):   # else we end now, and the queue waits until child.py has stopped what boots (GRACE)
+                queue.done(self.job, say=self.results.say)
         return code
 
     def stop_children(self):
@@ -131,11 +136,12 @@ class Run:
         # No second simulator before the first has shown that the library is in its test runner, unless an earlier run has:
         # without it each would run every test.
         shares = lambda: shared_before or any(log.loaded for log in self.results.logs)
+        stop = lambda: self.no_more_lanes() or bool(self.unchecked) and all(f.done() for f in futures)   # that one doesn't come free before the report
         while not self.no_more_lanes():
             known_classes = self.classes()
             if futures and shares():
                 queue.want(self.job, self.lanes_needed())
-            granted = queue.wait(self.job, stop=self.no_more_lanes, say=self.results.say)
+            granted = queue.wait(self.job, stop=stop, say=self.results.say)
             if not granted and (known_classes or all(future.done() for future in futures)):
                 break
             if not granted:   # enough for the classes in `order`. The unit tests come first, and then the runner says if there are more
@@ -180,22 +186,24 @@ class Run:
                     results.problems.insert(0, 'three simulators did not come up: fix what the lines above say. If it isn\'t lane.up, run "ios-slim doctor", and don\'t start again until it exits 0.')
             return
         results.say(f"lane {number}: ready at {time.time() - results.start:.0f} s")
-        done = threading.Event()
+        done, pool = threading.Event(), concurrent.futures.ThreadPoolExecutor(1)
         try:
-            if plan.settings["request"]:
-                args = (results.root, plan.settings["request"], udid, {**env, **given}, done, results.problems)
-                threading.Thread(target=backend.answer, args=args, daemon=True).start()
+            answers = plan.settings["request"] and pool.submit(backend.answer, results.root, plan.settings["request"], udid, {**env, **given}, done, results.problems)
             log = lane.Lane(self, worker, number, udid, first).tests(path, unit)
             if (first and plan.lib and plan.ui and not self.stop.is_set() and not log.gave_way
                     and "speed" not in plan.settings["without"] and build.speed_check_result(plan.lib, udid) is None):
                 self.unchecked = udid
             if plan.ui and not log.gave_way and (self.classes_left() is None or not log.state and not unit and self.classes_left() != 0):
                 self.closed = True   # went past every class and could run none, or nobody says which there are: nor can the next one
+            if answers:
+                done.set()
+                answers.result()
         except Exception as error:
             results.problems.append(f"lane {number}: {type(error).__name__}: {error}")
             self.closed = True   # the run has failed, and the next lane may meet the same, for ever
         finally:
             done.set()
+            pool.shutdown()   # a request may still be going
             if plan.settings["lane"].get("down"):   # before the lane is somebody else's, whose use of it stops this
                 backend.down_when_idle(results.root, number, udid, plan.settings["lane"])
             if self.unchecked != udid:   # the speed check keeps its simulator until the job ends

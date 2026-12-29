@@ -82,7 +82,7 @@ class Lane:
         if self.plan.args.repeat:
             bundles = float("inf")   # each round ends like a whole run: only xcodebuild's own last line counts
         log = xclog.Log()
-        self.history.swift_runs = []   # Swift Testing's tests all run again after a stall
+        self.history.swift_runs, self.history.nameless = [], 0   # Swift Testing's tests all run again after a stall, and so does each target
         try:
             with open(self.log_path, errors="replace", newline="") as f:
                 f.seek(begins)
@@ -104,7 +104,7 @@ class Lane:
             self.children.discard(xcode)
         if any(self.history.swift_runs):
             # Cut off before its bundle was done, as after a failure in a stock run, where it goes on to diagnose: no news then.
-            self.resolve_swift_names(expected=code is not None or self.needs_names())
+            self.resolve_swift_names(expected=code is not None)
         if (code or log.said_failed) and not log.swift_failed and "failed" not in log.state.values():
             said = [line for line in log.tail if "error" in line.lower()] or log.tail
             self.results.problems.append(f"xcodebuild {f'ended with {code}' if code else 'says FAILED'}, though no test failed: " + " | ".join(said[-3:])[:400])
@@ -140,8 +140,8 @@ class Lane:
         return time.clock_gettime(time.CLOCK_UPTIME_RAW) - self.results.awake > self.plan.settings["timeout"]
 
     def needs_names(self):
-        """Only the finished result bundle can confirm a Swift suite or test by name."""
-        return any("/" in t and self.plan.may_be_swift(t) for t in self.chosen)
+        """Only the finished result bundle can confirm a Swift suite or test by name, and that it ran in each configuration."""
+        return any(self.plan.may_be_swift(t) and ("/" in t or self.plan.configurations[t] > 1) and not xclog.seen(self.history.state, t) for t in self.chosen)
 
     def resolve_swift_names(self, expected):
         """Gives Swift Testing's tests their whole names, from the newest result bundle. `expected`: say so if it can't be read."""
@@ -150,9 +150,12 @@ class Lane:
             out = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", path, "--compact"], capture_output=True, text=True, timeout=60)
             self.history.exact(json.loads(out.stdout)["testNodes"])
         except (ValueError, KeyError, OSError, subprocess.TimeoutExpired) as error:
-            if expected:
+            if self.needs_names():
+                self.results.problems.append(f"couldn't read Xcode's result bundle ({type(error).__name__}), and nothing else says in which suite and configuration a Swift Testing test ran. "
+                                             f"Run it again, or the whole target: ios-slim test {' '.join(sorted({t.split('/')[0] for t in self.chosen}))}. Please report it at {config.ISSUES}")
+            elif expected:
                 self.results.say(f"couldn't check the full Swift Testing names in the result bundle ({type(error).__name__}). The result still counts, with the log's short names. "
-                                 f"If you named a Swift suite or test, check its spelling: a wrong one may go unnoticed. Please report it at {config.ISSUES}")
+                                 f"Please report it at {config.ISSUES}")
         self.results.announced |= {name for name, state in self.history.state.items() if name.endswith(")") and state == "failed"}   # said already, by its short name
 
     def picture(self, test):

@@ -21,6 +21,7 @@ save work.
 """
 import argparse
 import collections
+import contextlib
 import ctypes as C
 import fcntl
 import json
@@ -187,7 +188,7 @@ def frozen(r):
 
 
 def log_hang(what, readings):
-    with open(HANGS, "a") as out:
+    with contextlib.suppress(OSError), open(HANGS, "a") as out:   # the stop is worth more than its record
         out.write(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "what": what, "readings": list(readings)}) + "\n")
         out.flush()
         os.fsync(out.fileno())
@@ -216,14 +217,14 @@ def line(r):
 
 def mine_to_stop():
     """Every run has a guard, and all see the same trouble. One run is stopped, and the others go on if that was enough."""
-    with open(os.path.join(os.path.dirname(HANGS), "stopped"), "a+") as f:
+    with contextlib.suppress(OSError), open(os.path.join(os.path.dirname(HANGS), "stopped"), "a+") as f:   # a full disk: rather all than none
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
-        if time.time() - float(f.read() or 0) < 30:
+        if 0 <= time.time() - float(f.read() or 0) < 30:
             return False
         f.truncate(0)
         f.write(str(time.time()))
-        return True
+    return True
 
 
 def ended(pid, seconds):
@@ -284,8 +285,9 @@ def main(arguments=None):
                 strikes = 0
             if stuck or strikes >= STRIKES:
                 log_hang(f"stopped the test run: {stuck or why}", recent)
-                print(f"stopped this run to protect the Mac: {stuck or why}. "
-                      """Don't start it again until "ios-slim doctor" exits 0.""", flush=True)
+                with contextlib.suppress(OSError):
+                    print(f"stopped this run to protect the Mac: {stuck or why}. "
+                          """Don't start it again until "ios-slim doctor" exits 0.""", flush=True)
                 if stuck:
                     subprocess.Popen(["osascript", "-e", 'display notification "Save your work and restart: macOS has '
                                       'a frozen process and may crash within minutes." with title "Restart this Mac"'])

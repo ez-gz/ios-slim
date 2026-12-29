@@ -4,13 +4,12 @@ import re
 
 OVER = re.compile(r"^\*\* (BUILD FAILED|TEST (EXECUTE )?(SUCCEEDED|FAILED)) \*\*( \[[0-9.]+ sec\])?$")   # Xcode can be set to add the time
 BUNDLE = re.compile(r"^Test Suite '(All tests|Selected tests)' (passed|failed)")
-TARGET = re.compile(r"^Test Suite '(.+)\.xctest' started")
+TARGET = re.compile(r"^Test Suite '(.+)\.xctest' (started|passed|failed)")
 CASE = re.compile(r"^Test Case '-\[(?:([^ .]+)\.)?(\S+) ([^\]]+)\]' (started|passed|failed|skipped)(?: \(([0-9.]+) seconds\))?")
 ERROR = re.compile(r"^(\S.*?:\d+): error: -\[(?:([^ .]+)\.)?(\S+) ([^\]]+)\] : (.*)")
 # A test's name can hold any words: "login failed" passed. So the last ones on the line count, those after its last quote.
 SWIFT = re.compile(r'^[^\x00-\x7f] +Test (?!run |case )(".+"|[^"].*?)(?: with \d+ test cases?)? (?:(started)\.|(passed|failed) after ([0-9.]+) seconds[^"]*|(skipped)(?:[.:].*)?)$')
 SWIFT_ISSUE = re.compile(r"^✘ Test (?!run with)(.+?) recorded an issue(?: with .*?)? at (\S+): (.*)")
-SWIFT_SUITE = re.compile(r"^[^\x00-\x7f] +Suite (.+) (?:passed|failed) after [0-9.]+ seconds")
 SWIFT_RUN = re.compile(r"^[^\x00-\x7f] +Test run with (\d+) tests?\b.* (passed|failed) after ")   # the sign is a third one after a known issue
 IDLE = re.compile(r"Wait for .* to idle$")
 ALLOWANCE = re.compile(r"^Test Case '-\[(?:([^ .]+)\.)?(\S+) ([^\]]+)\]' exceeded execution time allowance")
@@ -23,9 +22,9 @@ class Log:
 
     def __init__(self):
         self.over, self.bundles = False, 0
+        self.ended, self.nameless, self.named = set(), 0, False   # targets that said their end, and how many ended without a name or a test of XCTest's
         self.said_failed = False   # xcodebuild or XCTest said so of the whole, whatever the tests' own lines say
         self.swift_runs = []   # how many tests each of Swift Testing's runs had, one run for a bundle
-        self.swift_suites = set()   # short names only, if the result bundle can't be read
         self.state, self.seconds, self.errors, self.evidence = {}, {}, {}, {}
         self.crashed, self.classes, self.costs = [], {}, {}   # classes: how many tests each has
         self.target = None    # the bundle whose tests are running: an Objective-C test's own line doesn't name it
@@ -68,7 +67,7 @@ class Log:
         """Swift Testing's lines name a test but not where it is, and nobody says that a test asked for doesn't exist. Xcode's result
         bundle (`xcresulttool get test-results tests`) knows, and has each round of --repeat. XCTest's own lines are enough."""
         states = {"Passed": "passed", "Expected Failure": "passed", "Skipped": "skipped"}   # anything else is a failure
-        groups = {}
+        groups, times = {}, {}
         for full, case in cases(nodes):
             if full.removesuffix("()") not in self.state:
                 groups.setdefault(plain(case["name"]), []).append((full, case))
@@ -86,15 +85,14 @@ class Log:
                 below = list(under(case))
                 if state == "failed":
                     self.errors[full] = lines if lines and (alone or all_fail) else [n["name"] for n in below if n.get("nodeType") == "Failure Message"]
-                rounds = [n for n in below if n.get("nodeType") == "Repetition"]   # with arguments, each of them has its rounds
-                failures = len({n["name"] for n in rounds if n.get("result") == "Failed"})
-                self.rounds[full] = [max(failures, int(state == "failed")), len({n["name"] for n in rounds}) or 1]
+                times[full] = times.get(full, []) + rounds(case)
+                self.rounds[full] = [max(sum(times[full]), int(state == "failed")), len(times[full])]
 
     def line(self, line):
         line = line.lstrip("\u200b")   # Swift Testing begins some of its lines with it
         case = CASE.match(line)
         if case:
-            name = self.name(case, 1, 2, 3)
+            name, self.named = self.name(case, 1, 2, 3), True
             if case[4] == "started":
                 self.test = name
                 if self.state.get(name) != "failed":   # repeated: this time has to end well too
@@ -107,9 +105,12 @@ class Log:
                 self.round(name, case[4] == "failed")
                 self.seconds[name] = self.seconds.get(name, 0) + float(case[5] or 0)
         elif TARGET.match(line):
-            self.target = TARGET.match(line)[1]
+            self.target, how = TARGET.match(line).groups()
+            self.named = True
+            self.ended |= {self.target} if how != "started" else set()
         elif BUNDLE.match(line):
             self.bundles += 1
+            self.nameless, self.named = self.nameless + (not self.named), False
             self.said_failed |= BUNDLE.match(line)[2] == "failed"
         elif line.startswith("Restarting after unexpected exit"):
             # xcodebuild prints it after an ordinary failure too: only a test that never ended counts.
@@ -156,8 +157,6 @@ class Log:
             if not m[2]:
                 self.seconds[name] = self.seconds.get(name, 0) + float(m[4] or 0)
                 self.round(name, m[3] == "failed")
-        elif SWIFT_SUITE.match(line):
-            self.swift_suites.add(plain(SWIFT_SUITE.match(line)[1]))
         elif SWIFT_RUN.match(line):
             m = SWIFT_RUN.match(line)
             self.swift_failed |= m[2] == "failed"
@@ -212,6 +211,18 @@ def under(node):
     for one in node.get("children", []):
         yield one
         yield from under(one)
+
+
+def rounds(node):
+    """Whether it failed, for each time it ran. With arguments, a round is one of every argument."""
+    below = lambda *kinds: [rounds(n) for n in node.get("children", []) if n.get("nodeType") in kinds]
+    return ([any(one) for one in zip(*below("Arguments"))] or sum(below("Repetition", "Test Plan Configuration", "Device", "Test Case Run"), [])
+            or [node.get("result") == "Failed"])
+
+
+def seen(state, item):
+    """Whether there is a result of this test, or of one in this class or target."""
+    return any(n == item or n.startswith(item + "/") for n in state)
 
 
 def plain(name):
@@ -280,21 +291,16 @@ class Totals:
         return sorted(name for name, state in self.state.items() if state in states)
 
     def missing(self, plan, logs):
-        """(classes that ran only partly or not at all, tests asked for by name that never ran)"""
+        """(classes that ran only partly or not at all, tests asked for that never ran)"""
         state = self.state
         ran = {}
         for name in state:
             ran[name.rpartition("/")[0]] = ran.get(name.rpartition("/")[0], 0) + 1
         missed = [f"{ran.get(n, 0)} of the {count} tests of {n}" for n, count in sorted(self.classes.items()) if ran.get(n, 0) < count]
-        short = {n for n in state if "/" not in n}
-        suites = {s for log in logs for s in log.swift_suites}
-
-        def seen(t):
-            if any(n == t or n.startswith(t + "/") for n in state):
-                return True
-            # Without the result bundle the log can still confirm a test or suite by its short name.
-            if not short or not plan.may_be_swift(t):
-                return False
-            return t in plan.swift or t.split("/")[-1] in (short if t.endswith(")") else suites)
-
-        return missed, [t for t in plan.args.tests if not seen(t)]
+        never = [t for t in plan.unit + plan.ui if not seen(state, t)]
+        # The end of a target is enough if it was not asked for by name and may have no tests, or has only Swift Testing's, with
+        # short names. XCTest doesn't always say whose end it is, so those are counted.
+        quiet = {t for t in never if "/" not in t and (not plan.args.tests or t in plan.swift and any("/" not in n for n in state))}
+        silent = quiet.difference(*(log.ended for log in logs))
+        ended = quiet - silent if plan.bundle_count(silent) > max((log.nameless for log in logs), default=0) else quiet
+        return missed, [t for t in never if t not in ended]

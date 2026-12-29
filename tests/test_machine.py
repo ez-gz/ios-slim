@@ -92,6 +92,16 @@ class Guards(Sandbox):
             self.assertEqual(out.getvalue(), "stopped this run to protect the Mac: macOS reports critical memory pressure. "
                              "Don't start it again until \"ios-slim doctor\" exits 0.\n")
 
+    @patch("os.getppid", return_value=123)
+    def test_a_full_disk_does_not_disarm_the_guard(self, parent):
+        with patch.object(machine, "Meter") as meter, patch.object(machine, "ended", return_value=False), patch("os.kill") as kill, \
+                patch.object(machine, "HANGS", str(self.base / "nowhere/hangs.jsonl")), patch("os._exit", side_effect=SystemExit), redirect_stdout(io.StringIO()) as out:
+            meter.return_value.read.return_value = self.reading(pressure=machine.CRITICAL)
+            with self.assertRaises(SystemExit):
+                machine.main(["--watch", "123"])
+        kill.assert_called_once_with(123, signal.SIGTERM)
+        self.assertIn("stopped this run to protect the Mac", out.getvalue())
+
     def test_watch_does_not_stop_a_reused_pid(self):
         with patch.object(machine, "Meter") as meter, patch.object(machine, "ended", return_value=False), \
                 patch("os.getppid", side_effect=[123] * machine.STRIKES + [1]), patch("os.kill") as kill, \
@@ -115,6 +125,8 @@ class Guards(Sandbox):
         self.assertFalse(machine.mine_to_stop())
         clock.return_value += 1
         self.assertTrue(machine.mine_to_stop())
+        clock.return_value -= 3600
+        self.assertTrue(machine.mine_to_stop(), "the clock was set back")
 
     @patch("time.monotonic", return_value=100)
     def test_late_answer_is_not_the_next_probes_result(self, clock):

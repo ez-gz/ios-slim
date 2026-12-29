@@ -133,7 +133,7 @@ def _write(udid, off):
 def _wait_booted(udid):
     # After a restart of the Mac the iOS runtime takes up to a minute to mount, and booting fails until it has.
     for attempt in range(12):
-        out = simctl("bootstatus", udid, "-b")
+        out = simctl("bootstatus", udid, "-b", supervised=True)
         if out.returncode == 0:
             return
         time.sleep(5)
@@ -174,6 +174,9 @@ def boot(udid, keep=(), slim=True, say=lambda text: None, manual=False):
             raise queue.Refused("ios-slim looks after this simulator. Run `ios-slim test --without slim` for every service")
     booted = one["state"] == "Booted"
     new = not os.path.exists(one["dataPath"] + "/Library/SpringBoard")
+    if one["state"] == "Booting":   # whoever began it was stopped
+        _wait_booted(udid)
+        booted = True
     if off and new and not booted:
         _write(udid, set())   # an erased one still has its old list
         _wait_booted(udid)
@@ -185,7 +188,7 @@ def boot(udid, keep=(), slim=True, say=lambda text: None, manual=False):
         if lacking or len(extra) > 9:
             if not new:
                 say(f"restarting the simulator to change {len(lacking) + len(extra)} services")
-            simctl("shutdown", udid)
+            simctl("shutdown", udid, supervised=True)
             booted = False
     if not booted:
         _write(udid, off)

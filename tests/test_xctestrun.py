@@ -6,7 +6,7 @@ from support import Command, until
 
 class TestPlan(Command):
     def test_stock_run_uses_unmodified_settings_and_one_lane(self):
-        p = self.launch("stock", "--without", "all", lanes=2)
+        p = self.launch("stock", "UI", "--without", "all", lanes=2)
         until((self.home / "inside").exists)
         with queue.locked() as (state, _):
             job, = state["jobs"].values()
@@ -72,7 +72,7 @@ class TestPlan(Command):
         self.finish(self.launch("pass", "--backwards", "--share", "tests", "UI"))
         env = self.calls()[0]["data"]["UI"]["EnvironmentVariables"]
         self.assertEqual((env["IOS_SLIM_BACKWARDS"], env["IOS_SLIM_SHARE"]), ("1", "tests"))
-        for scenario, target in (("unordered", "UI"), ("mixed", "Unit")):
+        for scenario, target in (("unordered", "UI"), ("silent", "UI"), ("mixed", "Unit")):
             _, out = self.finish(self.launch(scenario, "--backwards", target), 1)
             self.assertIn("nothing ran backwards", out)
 

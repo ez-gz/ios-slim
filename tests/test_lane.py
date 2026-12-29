@@ -49,6 +49,10 @@ class TestLane(Command):
         _, out = self.finish(self.launch("banner", "UI"), 1)
         self.assertIn("xcodebuild says FAILED, though no test failed", out)
 
+    def test_a_failed_banner_that_comes_while_it_is_stopped_counts(self):
+        _, out = self.finish(self.launch("late-banner", "UI"), 1)
+        self.assertIn("xcodebuild says FAILED, though no test failed", out)
+
     def test_a_stall_does_not_erase_a_failed_assertion(self):
         result, _ = self.finish(self.launch("asserted", "UI"), 1)
         self.assertEqual(result["tests"]["UI/Alpha/testTwo"]["state"], "failed")

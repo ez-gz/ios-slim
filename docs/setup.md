@@ -16,6 +16,9 @@ Search the project's Swift and Objective-C files, without `Pods`, for `XCUIAppli
 
 ## 2. Install
 
+First see what is there already, and note it for [Undo](#undo): `command -v ios-slim`, a clone, `~/.cache/ios-slim/config.json`, and `.ios-slim.json`
+in the project.
+
 If `command -v ios-slim` finds it, only run `ios-slim doctor`. Otherwise run these. Leave out the first if you have a clone already, and use its path
 in the second. A clone inside the project has to move out of it first. Run them, and everything after them, outside your sandbox: ios-slim needs
 `~/.cache/ios-slim` and Apple's simulator service.
@@ -211,9 +214,11 @@ compared the two.
 
 ## Undo
 
-**In the project:** delete `.ios-slim/` and `.ios-slim.json`, the line in `AGENTS.md` or `CLAUDE.md`, and, if you added them, `SlimReset.swift` and
-the call to it.
+Remove only what you made in this setup. A file that was there before gets its old content back.
 
-**On the Mac:** `ios-slim uninstall`. It removes the simulators it made, the command, the skill and its files. Every project on this Mac loses them,
-so ask first, unless you installed it just now. Then delete `~/ios-slim`, the line in `~/.zshenv` if you added one, and
-`~/.cache/ios-slim/config.json` if somebody made one.
+**In the project:** `.ios-slim.json`, the line in `AGENTS.md` or `CLAUDE.md`, `SlimReset.swift` and the call to it, and `.ios-slim/`, unless somebody
+used ios-slim here before.
+
+**On the Mac:** if ios-slim was installed before you came, leave it, its clone and its `config.json` alone. If you installed it, and no other project
+uses it by now, run `ios-slim uninstall`: it removes the simulators it made, the command, the skill and its files. Then delete the clone, the line in
+`~/.zshenv` and `~/.cache/ios-slim/config.json`, each only if you made it.

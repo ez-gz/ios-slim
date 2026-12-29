@@ -2,6 +2,7 @@ name: test
 on:
   push: {branches: [main]}
   pull_request:
+  workflow_dispatch:
 concurrency: {group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true}
 permissions: {contents: read}
 jobs:
@@ -9,9 +10,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [xcode-27, macos-26]   # the second one has Xcode 26
+        # macos-26 has Xcode 26. GitHub often has no xcode-27 free and then fails the run, so that one is only started by hand.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["macos-26", "xcode-27"]' || '["macos-26"]') }}
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'xcode-27' }}   # GitHub often has none of these free, and gives up after 15 minutes
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7

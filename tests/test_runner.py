@@ -1,6 +1,7 @@
 import json, os, re, select, subprocess, sys, tempfile, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from ios_slim import config, queue, runner
 from support import Command, ROOT, until
@@ -146,6 +147,31 @@ class TestRunner(Command):
         p.terminate()
         self.ends(p, 143, r"not finished \(stopped by a signal\)")
 
+        lane = json.loads(Path(queue.STATE).read_text())["lanes"]["1"]
+        self.assertTrue(lane["job"], "lent again while its boot may still go on")
+
+    def test_a_class_that_nobody_can_take_is_run_once(self):
+        self.devices("only")
+        self.finish(self.launch("long-name", "UI", lanes=2))
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_the_simulator_kept_for_the_speed_check_is_not_waited_for(self):
+        self.devices("only")
+        self.settings(without=[])
+        self.tool("xcrun", """echo '{"devices":{"com.apple.CoreSimulator.SimRuntime.iOS-27-2":[{"udid":"only"}]}}'""")
+        (self.bin / "speed").mkdir()
+        self.tool("speed/check.sh", "exit 0")
+        _, out = self.finish(self.launch("left", "UI", lanes=2), 1)
+        self.assertIn("0 of the 1 tests of UI/Beta", out)
+
+    def test_no_lane_gives_way_between_two_configurations(self):
+        with patch.object(runner.queue, "join", side_effect=KeyError) as join:
+            for count, asked in ((1, True), (2, False)):
+                run = TestSharing.run_of(self, ["UI"], {})
+                run.plan.args.tests, run.plan.configurations, run.results.root = [], {"UI": count}, str(self.project)
+                self.assertRaises(KeyError, run.execute)
+                self.assertEqual(bool(join.call_args[1]["yield_dir"]), asked)
+
     def test_a_run_that_the_guard_stopped_says_where_the_reason_is(self):
         (self.bin / "machine.py").write_text("import os, sys, time\nwhile not os.path.exists(os.environ['HOME'] + '/inside'): time.sleep(.01)\n"
                                              "print('stopped this run to protect the Mac', flush=True)\nos.kill(int(sys.argv[2]), 15)\n")
@@ -175,7 +201,7 @@ class TestSharing(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         plan = SimpleNamespace(class_dir=folder.name, ui=ui, shares_tests=tests, single_lane=False,
                                args=SimpleNamespace(lanes=None), settings={"lanes": None})
-        results = SimpleNamespace(times=times, logs=[SimpleNamespace(classes={"UI/A": 5, "UI/B": 2})])
+        results = SimpleNamespace(times=times, logs=[SimpleNamespace(classes={"UI/A": 5, "UI/B": 2}, state={})])
         for name in ("taken", "tests"):
             os.mkdir(f"{plan.class_dir}/{name}")
         return runner.Run(plan, results)
@@ -196,6 +222,14 @@ class TestSharing(unittest.TestCase):
         os.remove(run.plan.class_dir + "/taken/UI.A")   # whoever had it gave its simulator back
         self.assertEqual(run.classes_left(), 1)
         self.put(run, "taken/UI.A t2", "taken/UI.A t3", "taken/UI.A t4")
+        self.assertEqual(run.classes_left(), 0)
+
+    def test_what_ran_though_nobody_could_take_it_is_done(self):
+        run = self.run_of(["UI"], {})
+        run.results.logs[0].state = {"UI/A/t1": "passed"}
+        self.assertEqual(run.classes_left(), 1)
+        self.put(run, "tests/UI.A", text="t1\nt2\nt3\nt4")
+        self.put(run, "taken/UI.A", "taken/UI.B")
         self.assertEqual(run.classes_left(), 0)
 
     def test_a_taken_class_is_nobody_elses_if_classes_stay_whole(self):

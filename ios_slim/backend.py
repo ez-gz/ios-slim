@@ -5,6 +5,7 @@ import contextlib, os, subprocess, tempfile, uuid
 from . import child, config
 
 SETUP = 600   # seconds that `lane.up` may take
+LATE = 10     # seconds that a `request` may go on after the tests: the simulator isn't given back before that
 
 
 def up(root, folder, lane, env):
@@ -41,8 +42,11 @@ def answer(root, command, udid, env, done, problems):
             nonce, _, words = f.read().partition("\n")
         os.remove(asked)
         with tempfile.TemporaryFile("w+") as errors:
-            code, out = child.run(["/bin/bash", "-c", command + ' "$@"', "request", *words.split("\n")], cwd=root,
-                                  env={**os.environ, **env}, stdout=subprocess.PIPE, stderr=errors, text=True)
+            try:
+                code, out = child.run(["/bin/bash", "-c", command + ' "$@"', "request", *words.split("\n")], cwd=root, timeout=LATE, after=done,
+                                      env={**os.environ, **env}, stdout=subprocess.PIPE, stderr=errors, text=True)
+            except RuntimeError:
+                return problems.append(f"request {' '.join(words.split())} was still going {LATE} s after the tests, and was ended. Let the test wait for it (slimHost's `timeout`)")
             errors.seek(0)
             if code:
                 problems.append(f"request {' '.join(words.split())} failed: {(errors.read() or out).strip()[-200:]}")

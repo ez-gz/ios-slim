@@ -30,6 +30,40 @@ class TestReport(Command):
         self.assertIn("crashed", out)
         self.assertEqual(result["tests"]["UI/Alpha/testOne"]["state"], "passed")
 
+    def test_a_target_of_which_nothing_ran(self):
+        _, out = self.finish(self.launch("pass"), 1)
+        self.assertIn("PROBLEM no such test, or it never ran: Unit", out)
+        for scenario in ("empty", "empty-named"):   # it was there, and has no tests
+            self.finish(self.launch(scenario))
+        (self.work / "failed").write_text("UI/Alpha/testOne\nUnit\n")
+        (self.work / "built.json").unlink()   # or it goes on with the last one's targets
+        self.finish(self.launch("absent", "--failed"), 1)
+        self.assertEqual(self.failures(), ["Unit"])
+
+    def test_each_configuration_of_the_plan_is_a_round(self):
+        self.finish(self.launch("german", "UI"))
+        self.finish(self.launch("german", "UI", "--repeat", "2"))
+        for scenario in ("german-skips", "german-off"):   # as the configuration says
+            (self.work / "built.json").unlink()
+            self.finish(self.launch(scenario, "UI"))
+        (self.work / "built.json").unlink()
+        _, out = self.finish(self.launch("german-less", "UI"), 1)
+        self.assertIn("PROBLEM ran fewer than the 2 rounds asked for: UI/Alpha/testTwo 1 (each configuration of the test plan is one)\n", out)
+        _, out = self.finish(self.launch("german-less", "UI", "--repeat", "2"), 1)
+        self.assertIn("fewer than the 4 rounds asked for: UI/Alpha/testTwo 2 (", out)
+
+    def test_a_failure_stays_on_record_until_every_round_passed(self):
+        self.work.mkdir()
+        (self.work / "failed").write_text("UI/Alpha/testOne\n")
+        p = self.launch("rounds", "--failed", "--repeat", "2")
+        until((self.home / "inside").exists)
+        time.sleep(.2)
+        p.terminate()
+        self.ends(p, 143, ".*")
+        self.assertEqual(self.failures(), ["UI/Alpha/testOne"])
+        self.finish(self.launch("pass", "--failed", "--repeat", "2"))
+        self.assertEqual(self.failures(), [])
+
     def test_failed_build_process_with_only_passing_tests(self):
         _, out = self.finish(self.launch("exit", "UI"), 1)
         self.assertIn("2 passed, 0 failed", out)
@@ -121,15 +155,14 @@ class TestReport(Command):
         self.assertIn('UI/Alpha/testOne: made again: "Save" Button, lost: nothing was listening', out)
         self.assertEqual(len(result["lost"]), 1)
 
-    def test_swift_short_name_without_results(self):
+    def test_a_swift_test_counts_only_by_its_whole_name(self):
         self.work.mkdir()
-        (self.work / "failed").write_text("Unit/Shelf/holds()\n")
-        _, out = self.finish(self.launch("late-result", "--failed"))
-        self.assertRegex(out, r"couldn't check .* \(KeyError\)\. The result still counts")
-        self.assertEqual(self.failures(), [])
-        self.finish(self.launch("late-result", "Unit/Shelf"))
-        _, out = self.finish(self.launch("late-result", "Unit/Shelf/missing()"), 1)
-        self.assertIn("never ran: Unit/Shelf/missing()", out)
+        (self.work / "failed").write_text("Unit/A/holds()\nUnit/B/holds()\n")
+        _, out = self.finish(self.launch("namesakes", "--failed"), 1)
+        self.assertRegex(out, r"PROBLEM couldn't read Xcode's result bundle \(ValueError\).*: ios-slim test Unit\. Please")
+        self.assertEqual(self.failures(), ["Unit/A/holds()", "Unit/B/holds()"])
+        _, out = self.finish(self.launch("namesakes", "Unit"))
+        self.assertIn("The result still counts", out)
 
     def test_swift_tests_by_their_whole_names(self):
         self.tool("xcrun", 'while [ "$1" != --path ]; do shift; done; /bin/cat "$2/tests.json"')

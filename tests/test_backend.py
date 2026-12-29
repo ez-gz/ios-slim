@@ -24,6 +24,20 @@ class TestBackend(Command):
         path, = set(re.findall(r"lane\.up failed \(exit code 7\): first\nno database\nAll of it: (\.ios-slim/runs/\S+/lane-1\.env\.log)\n", out))
         self.assertEqual((self.project / path).read_text(), "first\nno database\n")
 
+    def test_a_request_that_the_test_did_not_wait_for_counts(self):
+        self.settings(request="/bin/sleep .5; echo oops; exit 1; :")
+        _, out = self.finish(self.launch("asks", "UI"), 1)
+        self.assertIn("PROBLEM request load failed: oops\n", out)
+        self.settings(request='echo $$ > "$HOME/pid"; exec /bin/sleep 30; :')
+        _, out = self.finish(self.launch("asks", "UI", LATE=".5"), 1)
+        self.assertRegex(out, r"PROBLEM request load was still going 0\.5 s after the tests.*\n")
+        self.assertRaises(ProcessLookupError, os.kill, int((self.home / "pid").read_text()), 0)
+
+    def test_a_request_that_breaks_the_answering_is_a_problem(self):
+        self.settings(request=r"printf '\377'; :")
+        _, out = self.finish(self.launch("asks", "UI"), 1)
+        self.assertIn("PROBLEM lane 1: UnicodeDecodeError", out)
+
     def test_a_lane_up_that_takes_too_long_is_named_too(self):
         hook = {"up": "echo waiting; /bin/sleep 30"}
         with patch.object(backend, "SETUP", 3), self.assertRaisesRegex(RuntimeError, r"lane\.up failed \(it took longer than 3 s\): waiting\nAll of it: lane-1\.env\.log"):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """child.py PID COMMAND...: runs COMMAND, and stops it with all it started when process PID goes, even by `kill -9`.
 Without it a killed run leaves its xcodebuild working on a simulator the queue has already lent to somebody else."""
-import os, select, signal, subprocess, sys, time
+import contextlib, os, select, signal, subprocess, sys, time
 
 
 def start(command, **kw):
@@ -9,11 +9,15 @@ def start(command, **kw):
     return subprocess.Popen([sys.executable, os.path.abspath(__file__), str(os.getpid()), *command], **kw)
 
 
-def run(command, timeout=None, **kw):
+def run(command, timeout=None, after=None, **kw):
     """(exit code, output). Stopped with everything it started if we are, or after `timeout` seconds: subprocess.run would
-    kill only child.py itself."""
+    kill only child.py itself. `after`: an event, from which on they count."""
     child = start(command, **kw)
     try:
+        while after and not after.is_set():
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                out, _ = child.communicate(timeout=1)
+                return child.returncode, out
         out, _ = child.communicate(timeout=timeout)
         return child.returncode, out
     except BaseException as error:

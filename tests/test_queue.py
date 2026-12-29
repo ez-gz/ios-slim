@@ -337,6 +337,27 @@ class Queue(Sandbox):
             with queue.locked() as (state, _):
                 self.assertFalse(state["jobs"])
 
+    def test_a_clock_that_was_set_back_stops_nothing(self):
+        self.devices("first")
+        with patch("time.time", return_value=time.time()) as clock:
+            owner = self.join()
+            queue.ready(owner, "1")
+            with patch.object(queue, "started_at", return_value=None), queue.locked():
+                pass   # it is dead, since now
+            clock.return_value -= 3600
+            waiter = self.join()
+            with queue.locked() as (state, _):
+                state["room"] = dict(ok=False, at=clock.return_value + 3600)
+            for _ in range(2):
+                with patch.object(queue, "started_at", side_effect=lambda pid: None), queue.locked() as (state, now):
+                    state["jobs"].pop(waiter, None)
+                    held = core.lanes_of(state, owner)
+                clock.return_value += queue.ROOM_FOR + 1
+            self.assertFalse(held)
+            self.devices("first", "second")
+            with queue.locked() as (state, now):
+                self.assertTrue(queue.must_look(state, now))
+
     def test_low_memory_keeps_the_second_lane_idle(self):
         os.environ["IOS_SLIM_MEMORY"] = "12"
         first, second = self.join(), self.join()

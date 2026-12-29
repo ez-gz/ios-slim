@@ -67,16 +67,17 @@ class Results:
             self.problems.append("stalled, and never ran again: " + ", ".join(gone))
         # A test that is skipped from the start may have one round only: Swift Testing doesn't repeat it.
         ran = {n: rounds.get(n, (0, 0))[1] for n, s in state.items() if s in ("passed", "skipped")}
-        fewer = [f"{n} {ran[n]}" for n in sorted(ran) if ran[n] < (plan.args.repeat or 0) and (state[n], ran[n]) != ("skipped", 1)]
+        repeat, most = plan.args.repeat or 1, max(plan.configurations.values())
+        fewer = [f"{n} {ran[n]}" for n in sorted(ran) if ran[n] < plan.rounds(n) and (state[n], ran[n]) != ("skipped", plan.rounds(n) // repeat)]
         if fewer:
-            self.problems.append(f"ran fewer than the {plan.args.repeat} rounds asked for: " + ", ".join(fewer))
+            self.problems.append(f"ran fewer than the {repeat * most} rounds asked for: " + ", ".join(fewer) + (" (each configuration of the test plan is one)" if most > 1 else ""))
         if plan.lib and not any(log.loaded for log in self.logs) and any(n.split("/")[0] in plan.ui_targets for n in state):
             self.unfit.add("all in the test runner (it didn't load the library)")
-        still = self.remember(plan, state, whole=not self.problems)
+        still = self.remember(plan, state, whole=not self.problems and all("/" in t for t in never))
         if never and not missed:
             swift = any("/" in t and t.split("/")[0] in plan.swift and not t.endswith(")") for t in never)
             self.problems.append("no such test, or it never ran: " + ", ".join(never) + (' (Swift Testing\'s names end in "()": Target/Suite/test())' if swift else ""))
-        if plan.args.backwards and (not plan.ui or not plan.lib or any(log.unshared or log.unordered for log in self.logs)):
+        if plan.args.backwards and (not plan.ui or not plan.lib or any(log.unshared or log.unordered or not log.loaded for log in self.logs)):
             self.problems.append("nothing ran backwards: that takes UI tests written with XCTest, and ios-slim's library in the test runner")
         if not state:
             self.problems.append("no test ran" + (f"; see {self.folder}/lane-*.log" if self.logs else ""))
@@ -187,14 +188,15 @@ class Results:
         os.replace(self.times_file + f".{os.getpid()}", self.times_file)
 
     def remember(self, plan, state, whole=False):
-        """What is still failing, for --failed: a pass takes a test off the list. While the tests run, those that are running
+        """What is still failing, for --failed: a skip takes a test off the list, or a pass in every round. While the tests run, those that are running
         are on it too, because a run that is killed says nothing more. `whole`: nothing cut the run short, so what was asked
         for by name and isn't in `state` is no test any more. A trial changes nothing."""
         path, named = failed_file(self.work, plan.settings["plan"]), plan.unit + plan.ui
         bad, had = {n for n, s in state.items() if s in ("failed", "started")}, read_failed(path)
         if plan.args.trial:
             return bad.union(had)
-        still = {t for t in had if state.get(t) not in ("passed", "skipped") and not (whole and t in named)} | {n for n in bad if "/" in n}
+        through = lambda t: state.get(t) == "skipped" or state.get(t) == "passed" and sum(log.rounds.get(t, (0, 0))[1] for log in list(self.logs)) >= plan.rounds(t)
+        still = {t for t in had if not through(t) and not (whole and t in named)} | {n for n in bad if "/" in n}
         if any("/" not in n for n in bad):   # Swift Testing doesn't say where a test is: its whole target runs again
             still |= {t for t in named if t.split("/")[0] in plan.swift}
         if still != set(had):

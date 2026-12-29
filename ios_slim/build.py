@@ -7,7 +7,7 @@ from . import child, config, queue, slim, xclog
 HERE = os.path.dirname(os.path.abspath(__file__))
 INJECT = os.path.join(os.path.dirname(HERE), "inject")
 CHECK = 300   # seconds that the check of the speed library may take: ~40 is usual
-PROJECT_INPUTS = re.compile(r"(.*/)?(project\.yml|Podfile(\.lock)?|(Project|Workspace|Tuist)\.swift|Tuist/.*)")   # `prepare` runs again when one changed
+PROJECT_INPUTS = re.compile(r"(.*/)?(project\.ya?ml|Podfile(\.lock|\.yaml)?|.*\.podspec(\.json)?|(Project|Workspace|Tuist|Plugin|Package)\.swift|(Tuist|ProjectDescriptionHelpers)/.*)")   # see `definitions`
 
 
 class BuildFailed(Exception):
@@ -49,10 +49,22 @@ def fingerprint(root, names, *more):
     for name in names:
         try:
             s = os.stat(os.path.join(root, name))
-            seen.update(f"{name}\0{s.st_mtime_ns}\0{s.st_size}\n".encode())
+            seen.update(f"{name}\0{s.st_mtime_ns}\0{s.st_ctime_ns}\0{s.st_size}\n".encode())   # ctime: `cp -p` and the like bring back the other one
         except OSError:
             pass
     return seen.hexdigest()
+
+
+def definitions(root, names, prepare):
+    """What the project is made from: files with the usual names, those `prepare` names, and the specs these name (XcodeGen's `include`)."""
+    found, new = [], [n for n in names if PROJECT_INPUTS.fullmatch(n) or os.path.basename(n.rstrip("/")) in prepare]
+    while new:
+        found.append(new.pop())
+        with contextlib.suppress(OSError), open(os.path.join(root, found[-1]), errors="replace") as f:
+            text, at = f.read(), os.path.dirname(found[-1]) or "."
+            new += [n for n in names if n.endswith((".yml", ".yaml", ".json")) and os.path.basename(n) in text and n not in found + new
+                    and re.search(r"(?<![\w./-])(\./)?" + re.escape(os.path.relpath(n, at)), text)]
+    return sorted(found)
 
 
 @functools.lru_cache(None)
@@ -104,7 +116,7 @@ def for_testing(root, settings, work, say):
             last = json.load(f)
     except (OSError, ValueError):
         last = {}
-    makes = fingerprint(root, filter(PROJECT_INPUTS.fullmatch, names), settings["prepare"])
+    makes = settings["prepare"] and fingerprint(root, definitions(root, names, settings["prepare"]), settings["prepare"])
     gone = "project" in last and not os.path.exists(os.path.join(root, last["project"]))   # git needn't know of one that is made
     if settings["prepare"] and (gone or (last.get("names"), last.get("makes")) != (names, makes)):
         with open(work + "/prepare.log", "w+", errors="replace") as log:
@@ -116,7 +128,7 @@ def for_testing(root, settings, work, say):
                 raise SystemExit(f"`{settings['prepare']}` failed. All of it: {os.path.relpath(log.name)}")
         names = files(root, settings["ignore"])
     which = config.find_xcode(root, settings)   # in a new checkout `prepare` has only just made it
-    current = fingerprint(root, names, which, settings["scheme"], settings["plan"], settings["prepare"],
+    current = fingerprint(root, names, os.path.realpath(root), which, settings["scheme"], settings["plan"], settings["prepare"],
                           settings["build"], settings["compileCache"], xcode_version())
     if last.get("fingerprint") == current and os.path.exists(last.get("xctestrun", "")):
         return last["xctestrun"]

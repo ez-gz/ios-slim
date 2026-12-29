@@ -6,7 +6,7 @@ them (GRACE). The rules are in core.py; whether the Mac has room for one more is
 """
 import contextlib, ctypes, fcntl, json, os, re, shutil, subprocess, sys, time
 
-from . import config, core, machine
+from . import child, config, core, machine
 
 HOME = config.HOME
 STATE = HOME + "/state.json"
@@ -72,6 +72,9 @@ def locked(uninstall=False):
             os.replace(STATE, STATE + ".broken")
             state = core.new_state()
         now = time.time()
+        # After the clock was set back a dead job, or the last reading of the Mac, would stay until it had caught up.
+        for one in (state, state.get("room") or {}, *state["jobs"].values(), *state["lanes"].values(), *state["usage"].values()):
+            one.update({key: now for key in ("at", "joined", "died", "since", "ended") if one.get(key, 0) > now})
         for job in list(state["jobs"].values()):
             begun = started_at(job["pid"])
             if begun and job["pid_started"] == "unknown":
@@ -394,7 +397,10 @@ def shut(state):
         del lanes[n]
 
 
-def simctl(*words, timeout=60, check=True):
+def simctl(*words, timeout=60, check=True, supervised=False):
+    """`supervised`: it ends when we do. A simulator that somebody else has by then must not be booted or shut down by us."""
+    if supervised:
+        return subprocess.CompletedProcess(words, *child.run(["xcrun", "simctl", *words], timeout=timeout, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True), "")
     return subprocess.run(["xcrun", "simctl", *words], capture_output=True, text=True, timeout=timeout, check=check)
 
 

@@ -80,13 +80,14 @@ enum Session {
         return false
     }
 
-    /// `-key value` pairs, the way a launch turns them into defaults.
+    /// `-key value` pairs, as a launch reads them: no value begins with a dash, and only what looks like a property list has to be one.
     private static func domain(_ arguments: [String]) -> [String: Any] {
         var found: [String: Any] = [:], i = 0
         while i < arguments.count {
-            if arguments[i].hasPrefix("-"), i + 1 < arguments.count, !arguments[i + 1].hasPrefix("-") || Double(arguments[i + 1]) != nil {
-                let text = arguments[i + 1]
-                found[String(arguments[i].dropFirst())] = (try? PropertyListSerialization.propertyList(from: Data(text.utf8), format: nil)) ?? text
+            if arguments[i].hasPrefix("-"), i + 1 < arguments.count, !arguments[i + 1].hasPrefix("-") {
+                let text = arguments[i + 1], first = text.first { !$0.isWhitespace } ?? " "
+                let value: Any? = "{(<\"".contains(first) ? try? PropertyListSerialization.propertyList(from: Data(text.utf8), format: nil) : first == " " ? "" : text
+                if let value { found[String(arguments[i].dropFirst())] = value }
                 i += 2
             } else { i += 1 }
         }

@@ -132,6 +132,18 @@ class Logs(unittest.TestCase):
         log.exact(nodes)
         self.assertEqual((log.rounds['DemoTests/Shelf/breaks()'], log.rounds['DemoTests/Shelf/named(n:)']), ([2, 2], [0, 2]))
 
+    def test_a_round_is_one_of_every_argument_and_of_each_configuration(self):
+        log, nodes = self.swift('iter')
+        case = next(c for name, c in xclog.cases(nodes) if name.endswith('named(n:)'))
+        whole = json.loads(json.dumps(case))
+        case['children'][1]['children'].pop()   # the second argument's second repetition
+        log.exact(nodes)
+        self.assertEqual(log.rounds['DemoTests/Shelf/named(n:)'], [0, 1])
+        case['children'] = [dict(nodeType='Test Plan Configuration', name=n, children=whole['children']) for n in ('English', 'German')]
+        log, _ = self.swift('iter')
+        log.exact(nodes)
+        self.assertEqual(log.rounds['DemoTests/Shelf/named(n:)'], [0, 4])
+
     def test_the_result_bundle_hides_no_failure_and_leaves_xctest_alone(self):
         case = lambda name, at, result: {'nodeType': 'Test Case', 'name': name, 'nodeIdentifier': at, 'result': result}
         log = xclog.Log().read("Test Suite 'Unit.xctest' started at 1\nTest Case '-[Unit.Old testIt]' passed (1.0 seconds).\n◇ Test new() started.\n")

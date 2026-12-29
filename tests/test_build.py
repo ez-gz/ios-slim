@@ -1,4 +1,4 @@
-import json, subprocess, sys
+import json, os, shutil, subprocess, sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -31,6 +31,30 @@ class TestBuild(Command):
             self.settings(prepare=command)
             self.finish(self.launch("pass", "UI"))
         self.assertEqual((self.home / "builds").read_text().split(), ["built"] * 2)
+
+    def test_a_checkout_that_was_moved_does_not_test_the_one_in_its_old_place(self):
+        (self.project / "A.swift").write_text("let price = 1")
+        self.finish(self.launch("pass", "UI"))
+        moved = self.base / "moved"
+        self.project.rename(moved)
+        shutil.copytree(moved, self.project)
+        os.chdir(moved)
+        self.work = moved / ".ios-slim"
+        self.finish(self.launch("pass", "UI"))
+        self.assertEqual((self.home / "builds").read_text().split(), ["built"] * 2)
+
+    def test_prepare_runs_again_when_a_definition_changed_and_only_then(self):
+        for name, text in (("app.yaml", "include: [parts/base.yml]"), ("parts/base.yml", "include:\n  - path: ../more.json"), ("more.json", "{}"), ("other.yml", ""), ("parts/more.json", "")):
+            (self.project / name).parent.mkdir(exist_ok=True)
+            (self.project / name).write_text(text)
+        (self.project / "Sample.xcodeproj").mkdir()
+        self.settings(prepare='echo ran >> "$HOME/prepared"; : xcodegen --spec app.yaml')
+        for changed, runs in ((None, 1), ("other.yml", 1), ("parts/more.json", 1), ("app.yaml", 2), ("parts/base.yml", 3), ("more.json", 4)):
+            if changed:
+                with (self.project / changed).open("a") as f:
+                    f.write(" ")
+            self.ends(self.launch("pass", "--build"), 0, r"built \(.*\)")
+            self.assertEqual(len((self.home / "prepared").read_text().split()), runs, changed)
 
     def test_a_failed_build_is_not_used_by_the_next_run(self):
         settings = self.project / ".ios-slim.json"
@@ -131,8 +155,16 @@ class Parts(Sandbox):
         self.assertEqual(found("*.md"), ["../../docs/a.txt", "../../packages/größe/K.swift", "App.swift", "docs/a.txt"])
         self.assertEqual(found("*.md", "docs/*", "../../docs/*"), ["../../packages/größe/K.swift", "App.swift"])
 
+    def test_another_file_with_the_old_ones_size_and_time_is_a_change(self):
+        source = self.project / "A.swift"
+        source.write_text("let price = 1")
+        before, was = build.fingerprint(self.project, ["A.swift"]), source.stat()
+        source.write_text("let price = 2")
+        os.utime(source, ns=(was.st_atime_ns, was.st_mtime_ns))
+        self.assertNotEqual(before, build.fingerprint(self.project, ["A.swift"]))
+
     def test_what_makes_a_project(self):
-        made = ["project.yml", "Podfile.lock", "Workspace.swift", "Tuist.swift", "Tuist/Package.swift"]
+        made = ["project.yml", "project.yaml", "Podfile.lock", "Kit.podspec", "Plugin.swift", "Package.swift", "Workspace.swift", "Tuist.swift", "Tuist/Package.swift"]
         for folder in ("", "ios/", "../../apps/ios/"):
             self.assertTrue(all(build.PROJECT_INPUTS.fullmatch(folder + name) for name in made))
         self.assertFalse(any(map(build.PROJECT_INPUTS.fullmatch, ("App/MyProject.swift", "MyTuist/a", "Podfile.md"))))
