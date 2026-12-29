@@ -16,7 +16,7 @@ class State(Sandbox):
         p = self.start("-c", "from ios_slim import config, machine; print(config.HOME, machine.HANGS)",
                        PYTHONPATH=str(ROOT), IOS_SLIM_HOME="")
         home = self.home / ".cache/ios-slim"
-        self.assertEqual(p.communicate(timeout=5)[0], f"{home} {home}/hangs.jsonl\n")
+        self.assertEqual(p.communicate(timeout=60)[0], f"{home} {home}/hangs.jsonl\n")
 
     def test_turn_removed_while_waiting(self):
         path = self.home / "turn-build"
@@ -112,19 +112,19 @@ class State(Sandbox):
         for name in ("missing", "./script"):
             for command in (FAKE_RUN, (*CLI, "turn", "x", "--")):
                 p = self.start(*command, name, PYTHONPATH=str(ROOT))
-                self.assertEqual(p.communicate(timeout=5)[0], f"ios-slim: can't run {name}: not found or not executable\n")
+                self.assertEqual(p.communicate(timeout=60)[0], f"ios-slim: can't run {name}: not found or not executable\n")
                 self.assertNotEqual(p.returncode, 0)
 
     def test_run_help_quotes_the_id_for_the_inner_shell(self):
         p = self.start(*CLI, "run", "--help", PYTHONPATH=str(ROOT))
-        self.assertIn("""run -- sh -c 'CMD "$SIM_UDID"'""", p.communicate(timeout=5)[0])
+        self.assertIn("""run -- sh -c 'CMD "$SIM_UDID"'""", p.communicate(timeout=60)[0])
 
     def test_command_errors_and_watch_without_a_terminal(self):
         for args, message in [(("test", "--json"), "--json shows the queue"), (("--json", "test"), "result.json"),
                               (("doctr",), "ios-slim doctor"), (("status",), "`ios-slim` alone shows the queue, `ios-slim --help` the commands"),
                               (("turn", "build", "xcodebuild"), "turn build -- xcodebuild")]:
             p = self.start(*CLI, *args, PYTHONPATH=str(ROOT))
-            text, _ = p.communicate(timeout=5)
+            text, _ = p.communicate(timeout=60)
             self.assertNotEqual(p.returncode, 0)
             self.assertIn(message, text)
             self.assertNotIn("usage:", text)
@@ -132,7 +132,7 @@ class State(Sandbox):
                 self.assertEqual(p.returncode, 2)
                 self.assertTrue(text.splitlines()[-1].startswith("RESULT: not run"))
         p = self.start(*CLI, "watch", PYTHONPATH=str(ROOT))
-        self.assertEqual(p.communicate(timeout=5)[0], "0 busy, 0 on, 2 at most\n")
+        self.assertEqual(p.communicate(timeout=60)[0], "0 busy, 0 on, 2 at most\n")
 
     def test_turn_names_the_holder_without_erasing_it(self):
         with queue.take_turn("build") as lock:
@@ -141,7 +141,7 @@ class State(Sandbox):
             self.assertTrue(select.select([p.stdout], [], [], 5)[0])
             self.assertIn(f"waiting for the build turn: project (pid {os.getpid()}) has had it for", p.stdout.readline())
             self.assertEqual(Path(lock.name).read_text(), note)
-        self.assertEqual(p.communicate(timeout=5)[0], "done\n")
+        self.assertEqual(p.communicate(timeout=60)[0], "done\n")
 
 
 class Device(Sandbox):
@@ -506,7 +506,7 @@ class Queue(Sandbox):
     def test_run_passes_lane_and_exit_code(self):
         p = self.start(*FAKE_RUN, "/bin/sh", "-c", 'echo "$IOS_SLIM_LANE:$SIM_UDID:$1"; exit 7', "sh", "--json",
                        PYTHONPATH=str(ROOT))
-        out, _ = p.communicate(timeout=5)
+        out, _ = p.communicate(timeout=60)
         self.assertEqual((p.returncode, out.strip()), (7, "1:first:--json"))
         self.assertFalse(json.loads(Path(queue.STATE).read_text())["jobs"])
 

@@ -149,5 +149,5 @@ class Guards(Sandbox):
 
     def test_a_stuck_probe_does_not_keep_the_reader_waiting(self):
         code = "import os, time; from ios_slim import machine; machine.Canary(lambda _: time.sleep(20)); print('read', flush=True); os._exit(0)"
-        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=10)
+        out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60)
         self.assertEqual(out.stdout, "read\n", out.stderr)

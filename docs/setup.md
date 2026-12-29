@@ -56,8 +56,8 @@ This run compiles the app, makes a simulator and checks a library. Ignore its ti
 - **`RESULT: not run (...)`:** usually a setting is missing. The message says which, and in which file: see [the settings file](#the-settings-file).
   If no scheme has the UI tests in its test action, ask before you change one.
 - **`RESULT: failed (build, ...)`:** compare `.ios-slim/build.log` with how the project is usually built. Missing arguments go in `"build"`.
-- **`RESULT: failed`:** run it once more with `--without all`, which is as Xcode would run it. If it fails there too, choose another class. If
-  not, find the part with [Is it ios-slim?](troubleshooting.md#is-it-ios-slim).
+- **`RESULT: failed`:** run it once more with `--without all,slim`, which is as close to Xcode as ios-slim gets. If it fails there too,
+  choose another class. If not, find the part with [Is it ios-slim?](troubleshooting.md#is-it-ios-slim).
 - **Anything else:** look the message up in [troubleshooting](troubleshooting.md).
 
 ## 5. Compare
@@ -90,7 +90,7 @@ That limits each run, not the Mac. If two checkouts may test at the same time, l
 
 ```
 ios-slim test
-ios-slim test --failed --without all
+ios-slim test --failed --without all,slim
 ```
 
 The second only if something failed: what fails there too is not ios-slim's doing. For the rest see
