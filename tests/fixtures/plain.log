@@ -1,0 +1,57 @@
+Test Suite 'All tests' started at 2024-03-01 10:00:00.000.
+Test Case '-[ShopTests.PriceTests testRounding]' started.
+Test Case '-[ShopTests.PriceTests testRounding]' passed (0.002 seconds).
+Test Case '-[ShopUITests.CartTests testCheckout]' started.
+    t =     0.00s Start Test at 2024-03-01 10:00:01.000
+    t =     0.20s Open com.example.shop
+    t =     4.20s         Wait for com.example.shop to idle
+    t =     6.20s Waiting 10.0s for "cart" Button to exist
+    t =     7.20s     Checking `Expect predicate `existsNoRetry == 1` for object "cart" Button`
+    t =     7.20s         Checking existence of `"cart" Button`
+    t =     7.30s Tap "cart" Button
+    t =     7.30s     Wait for com.example.shop to idle
+    t =     7.50s     Synthesize event
+    t =     7.80s     Wait for com.example.shop to idle
+    t =     8.30s Type 'Ann
+' into "name" TextField
+    t =     8.30s     Wait for com.example.shop to idle
+    t =     8.50s     Synthesize event
+    t =     8.90s     Wait for com.example.shop to idle
+    t =     9.00s Tap "pay" Button
+    t =     9.00s     Wait for com.example.shop to idle
+    t =     9.10s     Find the "pay" Button
+    t =     9.20s Application is configured to skip UI interruption handling
+    t =     9.20s     Synthesize event
+    t =     9.50s     Wait for com.example.shop to idle
+    t =    10.00s Waiting 10.0s for "receipt" StaticText to exist
+    t =    11.00s     Checking `Expect predicate `existsNoRetry == 1` for object "receipt" StaticText`
+    t =    11.00s         Checking existence of `"receipt" StaticText`
+    t =    12.00s     Checking `Expect predicate `existsNoRetry == 1` for object "receipt" StaticText`
+    t =    12.00s         Checking existence of `"receipt" StaticText`
+    t =    12.10s Find the "receipt" StaticText
+    t =    12.20s Tear Down
+Test Case '-[ShopUITests.CartTests testCheckout]' passed (12.300 seconds).
+Test Case '-[ShopUITests.CartTests testCrash]' started.
+    t =     0.00s Start Test at 2024-03-01 10:00:13.300
+    t =     6.00s Tap "crash" Button
+Restarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.
+Test Suite 'All tests' started at 2024-03-01 10:00:33.300.
+Test Case '-[ShopUITests.SearchTests testEmpty]' started.
+    t =     0.00s Start Test at 2024-03-01 10:00:33.302
+    t =     0.10s Open com.example.shop
+    t =     4.10s         Wait for com.example.shop to idle
+    t =     5.10s Tap the search field
+    t =     5.10s     Tap "search" SearchField
+    t =     5.10s         Wait for com.example.shop to idle
+    t =     5.20s         Find the "search" SearchField
+    t =     5.30s         Synthesize event
+    t =     5.60s         Wait for com.example.shop to idle
+    t =     6.10s     Checking existence of `"nothing" StaticText`
+    t =     6.40s     Checking existence of `"nothing" StaticText`
+    t =     6.70s     Checking existence of `"nothing" StaticText`
+    t =     6.80s Swipe up Target Application 'com.example.shop'
+    t =     6.80s     Wait for com.example.shop to idle
+    t =     7.00s     Synthesize event
+    t =     7.50s     Wait for com.example.shop to idle
+    t =     8.80s Tear Down
+Test Case '-[ShopUITests.SearchTests testEmpty]' failed (9.000 seconds).

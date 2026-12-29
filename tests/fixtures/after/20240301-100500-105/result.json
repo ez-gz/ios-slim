@@ -1,0 +1,10 @@
+{
+ "seconds": 22.5,
+ "lanes": 2,
+ "tests": {
+  "ShopUITests/CartTests/testCheckout": {"state": "passed", "seconds": 10.2},
+  "ShopUITests/CartTests/testCoupon": {"state": "passed", "seconds": 8.3},
+  "ShopUITests/SearchTests/testEmpty": {"state": "passed", "seconds": 6.2},
+  "ShopUITests/SearchTests/testVoice": {"state": "passed", "seconds": 7.0}
+ }
+}

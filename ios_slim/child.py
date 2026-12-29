@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""child.py PID COMMAND...: runs COMMAND, and stops it when process PID goes, even by `kill -9`. Without it a killed run leaves
+its xcodebuild working on a simulator the queue has already lent to somebody else."""
+import os, select, signal, subprocess, sys, time
+
+
+def start(command, **kw):
+    """The command as a child of this process that doesn't outlive it."""
+    return subprocess.Popen([sys.executable, os.path.abspath(__file__), str(os.getpid()), *command], **kw)
+
+
+def run(command, timeout=None, **kw):
+    """(exit code, output). Stopped with everything it started if we are, or after `timeout` seconds: subprocess.run would
+    kill only child.py itself."""
+    child = start(command, **kw)
+    try:
+        out, _ = child.communicate(timeout=timeout)
+        return child.returncode, out
+    except BaseException as error:
+        child.terminate()
+        child.wait()
+        if isinstance(error, subprocess.TimeoutExpired):
+            raise RuntimeError(f"it took longer than {timeout} s") from None
+        raise
+
+
+def main():
+    parent = int(sys.argv[1])
+    events = select.kqueue()
+    child, early = None, []
+
+    def stop(*_):
+        """The command and all it started. In 3 s at most: the queue lends the simulator again after 5 (queue.GRACE)."""
+        for how, seconds in ((signal.SIGTERM, 2.5), (signal.SIGKILL, 0.5)):
+            until = time.monotonic() + seconds
+            try:
+                os.killpg(child.pid, how)
+                while time.monotonic() < until:
+                    child.poll()
+                    os.killpg(child.pid, 0)
+                    time.sleep(0.05)
+            except (ProcessLookupError, PermissionError):   # nobody is left (macOS says "not permitted" of a group of zombies)
+                return
+
+    def leave(number, *_):
+        if not child:   # it is just being started: below, once it can be stopped
+            return early.append(number)
+        for again in (signal.SIGTERM, signal.SIGINT):   # it would start the 3 s over
+            signal.signal(again, signal.SIG_IGN)
+        stop()
+        sys.exit(128 + number)
+    signal.signal(signal.SIGTERM, leave)
+    signal.signal(signal.SIGINT, leave)
+    child = subprocess.Popen(sys.argv[2:], start_new_session=True)
+    if early:
+        leave(*early)
+    for pid in (parent, child.pid):
+        try:
+            events.control([select.kevent(pid, select.KQ_FILTER_PROC, select.KQ_EV_ADD, select.KQ_NOTE_EXIT)], 0)
+        except ProcessLookupError:
+            if pid == parent:
+                stop(); sys.exit(1)
+    while child.poll() is None:
+        if any(e.ident == parent for e in events.control(None, 1, 5)):
+            stop(); sys.exit(1)
+    sys.exit(child.returncode if child.returncode >= 0 else 128 - child.returncode)
+
+
+if __name__ == "__main__":
+    main()

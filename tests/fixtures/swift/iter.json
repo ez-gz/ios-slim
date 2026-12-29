@@ -1,0 +1,198 @@
+{
+ "testNodes": [
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "children": [
+            {
+             "duration": "0.000091s",
+             "durationInSeconds": 9.107589721679688e-05,
+             "name": "Repetition 1",
+             "nodeIdentifier": "1",
+             "nodeType": "Repetition",
+             "result": "Passed"
+            },
+            {
+             "duration": "0.000018s",
+             "durationInSeconds": 1.811981201171875e-05,
+             "name": "Repetition 2",
+             "nodeIdentifier": "2",
+             "nodeType": "Repetition",
+             "result": "Passed"
+            }
+           ],
+           "duration": "0.000055s",
+           "durationInSeconds": 5.459785461425781e-05,
+           "name": "holds()",
+           "nodeIdentifier": "Shelf/Inner/holds()",
+           "nodeType": "Test Case",
+           "result": "Passed"
+          }
+         ],
+         "name": "Inner shelf",
+         "nodeType": "Test Suite",
+         "result": "Passed"
+        },
+        {
+         "children": [
+          {
+           "duration": "0.000038s",
+           "durationInSeconds": 3.790855407714844e-05,
+           "name": "Repetition 1",
+           "nodeIdentifier": "1",
+           "nodeType": "Repetition",
+           "result": "Passed"
+          },
+          {
+           "duration": "0.000015s",
+           "durationInSeconds": 1.5020370483398438e-05,
+           "name": "Repetition 2",
+           "nodeIdentifier": "2",
+           "nodeType": "Repetition",
+           "result": "Passed"
+          }
+         ],
+         "duration": "0.000026s",
+         "durationInSeconds": 2.6464462280273438e-05,
+         "name": "holds()",
+         "nodeIdentifier": "Shelf/holds()",
+         "nodeType": "Test Case",
+         "result": "Passed"
+        },
+        {
+         "children": [
+          {
+           "children": [
+            {
+             "name": "Expectation failed: 1 == 2",
+             "nodeType": "Failure Message",
+             "sourceLocation": {
+              "filePath": "/src/LibraryTests.swift",
+              "lineNumber": 12
+             }
+            }
+           ],
+           "duration": "0.0049s",
+           "durationInSeconds": 0.004946231842041016,
+           "name": "Repetition 1",
+           "nodeIdentifier": "1",
+           "nodeType": "Repetition",
+           "result": "Failed"
+          },
+          {
+           "children": [
+            {
+             "name": "Expectation failed: 1 == 2",
+             "nodeType": "Failure Message",
+             "sourceLocation": {
+              "filePath": "/src/LibraryTests.swift",
+              "lineNumber": 12
+             }
+            }
+           ],
+           "duration": "0.000076s",
+           "durationInSeconds": 7.581710815429688e-05,
+           "name": "Repetition 2",
+           "nodeIdentifier": "2",
+           "nodeType": "Repetition",
+           "result": "Failed"
+          }
+         ],
+         "duration": "0.0025s",
+         "durationInSeconds": 0.0025110244750976562,
+         "name": "breaks()",
+         "nodeIdentifier": "Shelf/breaks()",
+         "nodeType": "Test Case",
+         "result": "Failed"
+        },
+        {
+         "children": [
+          {
+           "name": "Test skipped: later",
+           "nodeType": "Skip Message"
+          }
+         ],
+         "name": "off()",
+         "nodeIdentifier": "Shelf/off()",
+         "nodeType": "Test Case",
+         "result": "Skipped"
+        },
+        {
+         "children": [
+          {
+           "children": [
+            {
+             "duration": "0.000061s",
+             "durationInSeconds": 6.079673767089844e-05,
+             "name": "Repetition 1",
+             "nodeIdentifier": "1",
+             "nodeType": "Repetition",
+             "result": "Passed"
+            },
+            {
+             "duration": "0.000018s",
+             "durationInSeconds": 1.7881393432617188e-05,
+             "name": "Repetition 2",
+             "nodeIdentifier": "2",
+             "nodeType": "Repetition",
+             "result": "Passed"
+            }
+           ],
+           "name": "1",
+           "nodeType": "Arguments",
+           "result": "Passed"
+          },
+          {
+           "children": [
+            {
+             "duration": "0.000019s",
+             "durationInSeconds": 1.9073486328125e-05,
+             "name": "Repetition 1",
+             "nodeIdentifier": "1",
+             "nodeType": "Repetition",
+             "result": "Passed"
+            },
+            {
+             "duration": "0.000018s",
+             "durationInSeconds": 1.811981201171875e-05,
+             "name": "Repetition 2",
+             "nodeIdentifier": "2",
+             "nodeType": "Repetition",
+             "result": "Passed"
+            }
+           ],
+           "name": "2",
+           "nodeType": "Arguments",
+           "result": "Passed"
+          }
+         ],
+         "duration": "0.000029s",
+         "durationInSeconds": 2.8967857360839844e-05,
+         "name": "a name / with words",
+         "nodeIdentifier": "Shelf/named(n:)",
+         "nodeType": "Test Case",
+         "result": "Passed"
+        }
+       ],
+       "name": "Shelf",
+       "nodeType": "Test Suite",
+       "result": "Failed"
+      }
+     ],
+     "name": "DemoTests",
+     "nodeType": "Unit test bundle",
+     "result": "Failed"
+    }
+   ],
+   "name": "Demo",
+   "nodeType": "Test Plan",
+   "result": "Failed"
+  }
+ ]
+}

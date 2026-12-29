@@ -1,0 +1,10 @@
+Test Suite 'CartTests' started at 2024-03-01 10:10:00.000.
+Test Case '-[ShopUITests.CartTests testCheckout]' started.
+    t =     1.20s Tap "go" Button
+Test Case '-[ShopUITests.CartTests testCheckout]' passed (16.800 seconds).
+Test Case '-[ShopUITests.CartTests testCoupon]' started.
+    t =     0.00s Start Test at 2024-03-01 10:10:16.800
+    t =     1.20s Tap "go" Button
+Test Suite 'CartTests' started at 2024-03-01 10:11:01.800.
+Test Case '-[ShopUITests.CartTests testCoupon]' started.
+Test Case '-[ShopUITests.CartTests testCoupon]' passed (8.200 seconds).

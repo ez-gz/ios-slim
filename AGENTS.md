@@ -1,0 +1,62 @@
+# Working on ios-slim
+
+ios-slim runs iOS tests for many agents on one Mac. To *use* it, read [the skill](skills/ios-simulator-tests/SKILL.md) instead. To change
+it, read [docs/how-it-works.md](docs/how-it-works.md) first: its decisions stand unless the task is to change them. Before you try to make
+something faster, look in [docs/lessons.md](docs/lessons.md) whether it was tried.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `bin/ios-slim` | Starts `ios_slim/cli.py` |
+| `ios_slim/core.py` | Who gets which simulator. Pure: no clock, files or processes |
+| `ios_slim/queue.py` | State file, lock, waiting |
+| `ios_slim/runner.py` | `ios-slim test`: build, share classes, watch, report |
+| `ios_slim/xclog.py` | Reads an `xcodebuild` log. Pure |
+| `ios_slim/slim.py`, `machine.py` | iOS services; how strained the Mac is |
+| `ios_slim/child.py` | Ends a command when its caller goes |
+| `ios_slim/config.py` | Every setting, with its default |
+| `ios_slim/install.py` | `install` and `uninstall` |
+| `inject/` | Libraries loaded into the app (`app/`, `speed/`) and the test runner (`runner/`) |
+| `kit/` | Files that users copy into their project. The demo compiles `SlimReset.swift` too |
+| `examples/Demo` | An ordinary app with ordinary UI tests |
+| `bench/` | `run.sh` times stock runs and ios-slim's in turns; `compare.py`, `where.py` read the logs |
+| `tests/` | Of everything in Python, with a stand-in for `xcodebuild`. No simulator, about a minute |
+
+## Rules
+
+- **No dependencies.** Python's standard library and what Xcode brings. No daemon.
+- **Python 3.9**, Xcode's own. No `match`, no `tomllib`, no `X | Y` types.
+- **Speed must not hide a failure.** A test that didn't run, or never ended, fails the run. The last line is always the verdict.
+- **Every message says what to do next.** Its reader is usually an agent that has not read the docs.
+- **Every speed claim needs a measurement in `docs/evidence.md`**: what ran, how many times, on which Mac, what else was running.
+  What didn't work goes in `docs/lessons.md`.
+- **Check before replacing a method:** it exists and has the expected type (`Shared.method`). If not, leave that part out and say so.
+- **`--without all` is a stock run:** no library, and nothing changed in the `.xctestrun` file but what `lane.up` says. Keep it so.
+- **A signal needs an audit** that compares it with looking the slow way, as `IOS_SLIM_CHANGES=audit` does.
+- **Nothing to change in a project** unless it wants `kit/`. Don't make the tests know about ios-slim.
+- **Less is better.** Before you add a setting, an option or a page, try to do without. A fact is explained on one page.
+- **Nothing private.** No names of people, companies or other projects, no home paths, bundle ids, simulator ids or session ids.
+- **Style:** compact code; a comment says why, briefly. Docs in short, plain sentences, American spelling, no marketing.
+
+## Testing
+
+The Mac you are on may be running others' tests through the installed ios-slim. Keep your copy away from their queue and their simulators:
+
+```
+export IOS_SLIM_HOME=$(mktemp -d); echo '{"name": "ios-slim-dev"}' > $IOS_SLIM_HOME/config.json
+/usr/bin/python3 -m unittest discover -s tests      no simulator needed
+bin/ios-slim test --help                             safe, as is --help on every command
+```
+
+These need a simulator and load the Mac. Ask first if others are working:
+
+```
+cd examples/Demo && ../../bin/ios-slim test                  with everything
+cd examples/Demo && ../../bin/ios-slim test --without all    as Xcode would, to compare
+bench/run.sh                                                four ways, four times each, in turns: ~7 min a round
+```
+
+After a change to `inject/`, or with a new Xcode, also run with `IOS_SLIM_CHANGES=audit`, and `inject/speed/check.sh` if it was in `speed/`.
+`IOS_SLIM_MEMORY=12` makes the queue believe that 12% of memory is free. When you are done: `bin/ios-slim uninstall` with the same
+`IOS_SLIM_HOME` deletes the simulators you made.

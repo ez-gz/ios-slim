@@ -1,0 +1,44 @@
+name: Times on my app
+description: What ios-slim gained on another app or Mac, or didn't
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run `PROJECT=/path/to/app ~/ios-slim/bench/run.sh 4 MyAppUITests` with nothing else heavy on the Mac. Its last lines name a folder with the files below.
+  - type: textarea
+    id: result
+    attributes:
+      label: result.txt
+      description: The table with the four modes.
+    validations:
+      required: true
+  - type: textarea
+    id: compare
+    attributes:
+      label: compare.txt
+      description: Has the names of your tests. Replace them if they are private.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: mac
+    attributes:
+      label: mac.txt, and the simulator's device and iOS
+      description: "`ios-slim doctor` names the device and iOS."
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: app
+    attributes:
+      label: The app and its tests
+      description: SwiftUI, UIKit, React Native or Flutter? How many UI tests? Do they launch the app each time? Does the app use `kit/SlimReset.swift`?
+    validations:
+      required: true
+  - type: textarea
+    id: busy
+    attributes:
+      label: What else was running on the Mac?
+      description: And any test that failed in one mode only.
+    validations:
+      required: true

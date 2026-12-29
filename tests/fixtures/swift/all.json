@@ -1,0 +1,108 @@
+{
+ "testNodes": [
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "duration": "0.00011s",
+       "durationInSeconds": 0.00011014938354492188,
+       "name": "libraryHasAsManyBooksAsAsked()",
+       "nodeIdentifier": "libraryHasAsManyBooksAsAsked()",
+       "nodeType": "Test Case",
+       "result": "Passed"
+      },
+      {
+       "children": [
+        {
+         "children": [
+          {
+           "duration": "0.00052s",
+           "durationInSeconds": 0.0005238056182861328,
+           "name": "holds()",
+           "nodeIdentifier": "Shelf/Inner/holds()",
+           "nodeType": "Test Case",
+           "result": "Passed"
+          }
+         ],
+         "name": "Inner shelf",
+         "nodeType": "Test Suite",
+         "result": "Passed"
+        },
+        {
+         "duration": "0.000016s",
+         "durationInSeconds": 1.5974044799804688e-05,
+         "name": "holds()",
+         "nodeIdentifier": "Shelf/holds()",
+         "nodeType": "Test Case",
+         "result": "Passed"
+        },
+        {
+         "children": [
+          {
+           "name": "Expectation failed: 1 == 2",
+           "nodeType": "Failure Message",
+           "sourceLocation": {
+            "filePath": "/src/LibraryTests.swift",
+            "lineNumber": 12
+           }
+          }
+         ],
+         "duration": "0.0055s",
+         "durationInSeconds": 0.005466938018798828,
+         "name": "breaks()",
+         "nodeIdentifier": "Shelf/breaks()",
+         "nodeType": "Test Case",
+         "result": "Failed"
+        },
+        {
+         "children": [
+          {
+           "name": "Test skipped: later",
+           "nodeType": "Skip Message"
+          }
+         ],
+         "name": "off()",
+         "nodeIdentifier": "Shelf/off()",
+         "nodeType": "Test Case",
+         "result": "Skipped"
+        },
+        {
+         "children": [
+          {
+           "duration": "0.000068s",
+           "name": "1",
+           "nodeType": "Arguments",
+           "result": "Passed"
+          },
+          {
+           "duration": "0.000022s",
+           "name": "2",
+           "nodeType": "Arguments",
+           "result": "Passed"
+          }
+         ],
+         "duration": "0.000045s",
+         "durationInSeconds": 4.494190216064453e-05,
+         "name": "a name / with words",
+         "nodeIdentifier": "Shelf/named(n:)",
+         "nodeType": "Test Case",
+         "result": "Passed"
+        }
+       ],
+       "name": "Shelf",
+       "nodeType": "Test Suite",
+       "result": "Failed"
+      }
+     ],
+     "name": "DemoTests",
+     "nodeType": "Unit test bundle",
+     "result": "Failed"
+    }
+   ],
+   "name": "Demo",
+   "nodeType": "Test Plan",
+   "result": "Failed"
+  }
+ ]
+}

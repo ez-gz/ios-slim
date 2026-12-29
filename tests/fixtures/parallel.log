@@ -1,0 +1,4 @@
+Testing started
+Test case 'CartTests.testCheckout()' passed on 'Clone 1 of iPhone 15 - ShopUITests-Runner (101)' (12.300 seconds)
+Test case 'SearchTests.testEmpty()' failed on 'Clone 2 of iPhone 15 - ShopUITests-Runner (102)' (9.000 seconds)
+Test case '-[SearchTests testObjC]' passed on 'Clone 2 of iPhone 15 - ShopUITests-Runner (102)' (4.000 seconds)

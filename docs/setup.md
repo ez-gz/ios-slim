@@ -1,0 +1,206 @@
+# Set up ios-slim for a project
+
+For a coding agent, in somebody's iOS project. Follow the steps in order. At the end the person knows whether ios-slim is worth keeping
+here, and has the times that show it.
+
+**Ask the person before you** change the app or its tests, edit their shell's files, download an iOS runtime, use `sudo`, or commit.
+Everything else here is part of the setup. Leave CI as it is.
+
+## 1. Is it for this project?
+
+Search the project's Swift and Objective-C files, without `Pods`, for `XCUIApplication`.
+
+- **Found:** go on.
+- **Not found:** there are no UI tests of Xcode's, and those are what ios-slim makes faster. Stop, change nothing, and [say so](#when-to-stop).
+  Flutter, Maestro and Detox tests, and a Mac that several agents share, can still use [its queue](troubleshooting.md#first-run).
+
+## 2. Install
+
+If `command -v ios-slim` finds it, only run `ios-slim doctor`. Otherwise run these, without the first if `~/ios-slim` is there already:
+
+```
+git clone https://github.com/ez-gz/ios-slim ~/ios-slim
+~/ios-slim/bin/ios-slim install
+```
+
+This links the command into `~/.local/bin`, copies a skill for agents into `~/.agents/skills` (and `~/.claude/skills`, if there is a
+`~/.claude`), and runs `ios-slim doctor`.
+
+| It prints | Do |
+|---|---|
+| `WRONG`, and a line below it | What that line says, then `ios-slim doctor` until it exits 0 |
+| `doesn't support Intel Macs` | [Stop](#when-to-stop) |
+| `the libraries that make tests faster don't build with this Xcode` | [Stop](#when-to-stop), and report the errors below it |
+| `not replacing PATH; move it aside` | Ask the person whose file that is |
+| `~/.local/bin is not on PATH` | Use the path it names in place of `ios-slim`. Ask before you add its line to `~/.zshenv` |
+
+Now read [the skill](../skills/ios-simulator-tests/SKILL.md), in `~/ios-slim/skills/ios-simulator-tests/`: how to run ios-slim in the background and
+outside your sandbox, and what its last line means. The other pages linked here are in `~/ios-slim/docs`.
+
+## 3. Choose a UI test class
+
+Take one that passes today, has about 3 to 10 tests, launches the app in each, and taps and waits. Avoid one that asks for permissions, tests
+an animation, or needs a server that isn't running. Its name is `Target/Class`: the UI test target, then the `XCTestCase` class.
+
+## 4. Get one run through
+
+In the folder with the Xcode project:
+
+```
+ios-slim test Target/Class
+```
+
+This run compiles the app, makes a simulator and checks a library. Ignore its time.
+
+- **`RESULT: passed`:** go on.
+- **`RESULT: not run (...)`:** usually a setting is missing. The message says which, and in which file: see [the settings file](#the-settings-file).
+  If no scheme has the UI tests in its test action, ask before you change one.
+- **`RESULT: failed (build, ...)`:** compare `.ios-slim/build.log` with how the project is usually built. Missing arguments go in `"build"`.
+- **`RESULT: failed`:** run it once more with `--without all`, which is as Xcode would run it. If it fails there too, choose another class. If
+  not, find the part with [Is it ios-slim?](troubleshooting.md#is-it-ios-slim).
+- **Anything else:** look the message up in [troubleshooting](troubleshooting.md).
+
+## 5. Compare
+
+One after the other:
+
+```
+ios-slim test Target/Class --without all
+ios-slim test Target/Class
+ios-slim test Target/Class --animations off
+```
+
+Near the end each prints a line like `N passed, 0 failed, 0 skipped in W s on 1 simulator (T s of tests)`. Compare T: W also has the start of
+the simulator in it. If two runs are within a fifth of each other, run each once more, in turns; a busy Mac alone can make that difference.
+If there is still little between them, [stop here](#when-to-stop).
+
+If the run with animations off passed and was faster, put `"animations": "off"` in the settings file. It turns off UIKit's animations in the
+app under test, so a test about an animation will fail.
+
+## 6. One backend for all tests?
+
+`ios-slim test` without a name uses several simulators at once. Look in the UI tests and their launch arguments for a server's address, a fixed
+port or a test account. If they all share one, add `"lanes": 1`, or tests will fail at random.
+
+That limits each run, not the Mac. If two checkouts may test at the same time, let them take turns:
+`ios-slim turn my-backend -- ios-slim test`. A project that can start one backend for each simulator
+[does that instead](fast-tests.md#test-data-and-a-backend-for-each-simulator) and gets the full speed.
+
+## 7. Run everything
+
+```
+ios-slim test
+ios-slim test --failed --without all
+```
+
+The second only if something failed: what fails there too is not ios-slim's doing. For the rest see
+[A test fails](troubleshooting.md#a-test-fails); the usual cause is a test that needs what an earlier one left behind. A run is stopped after 35
+minutes. If the suite takes longer, raise `"timeout"`, in seconds.
+
+## 8. Tell the next agent
+
+Add this to the project's `AGENTS.md`, or to `CLAUDE.md` if there is only that. If there is neither, make the one that your tool reads.
+
+```
+If this Mac has `ios-slim`, run iOS tests with `ios-slim test`, never `xcodebuild test`. For any other use of a simulator: `ios-slim run -- COMMAND`.
+```
+
+If you needed `ios-slim turn` in step 6, write that whole command instead.
+
+## 9. Report
+
+Fill this in, with the numbers you saw and nothing rounded in ios-slim's favor:
+
+| | s of tests | s in all | Passed, failed |
+|---|---|---|---|
+| `Target/Class`, as Xcode runs it (`--without all`) | | | |
+| with ios-slim, project unchanged | | | |
+| … and animations off | | | |
+| Everything, on N simulators | | | |
+
+Then say:
+
+- whether you would keep it, and why;
+- each test that failed, and whether it also fails with `--without all`;
+- every file you added or changed (`git status --short`), and that nothing is committed;
+- what is on the Mac now: `~/ios-slim`, the command, the skill, and simulators called `ios-slim 1` and so on;
+- the versions of Xcode and iOS, if [nobody has tried them yet](troubleshooting.md#tried-and-not-tried);
+- the offer below, if most tests launch the app.
+
+### Offer: start the app over instead of launching it
+
+Don't do this without a yes. In the demo app it was the largest saving: about 5 s for each test but the first. Multiply that by the number of
+UI tests, and say that it is an estimate.
+
+**It costs** one file in the app, [`kit/SlimReset.swift`](../kit/SlimReset.swift), and one line at the root view. Both do nothing in a release
+build. Somebody also has to write and maintain the reset: it must clear all that the app keeps in memory and on disk. What it forgets
+leaks into the next test. An app with much global state is a poor fit.
+
+After a yes, follow [Start over instead of launching](fast-tests.md#start-over-instead-of-launching-the-app). Then run everything three times:
+`ios-slim test`, `ios-slim test --backwards`, and `ios-slim test --without session`. All three should pass. What passes only in the last one
+points to something the reset forgets. What fails only in the second needs what the test before it left behind.
+
+## The settings file
+
+`.ios-slim.json` is one JSON object, in the folder where you run `ios-slim test`. Commit it with the project, once the person agrees. Many projects
+need none: ios-slim finds the project and the scheme if there is only one it can be. The examples can be combined.
+`~/ios-slim/ios_slim/config.py` explains every setting.
+
+**A plain project.** Name the scheme if there are several. Name slow or special tests that should run only when asked for.
+
+```json
+{"project": "App.xcodeproj", "scheme": "App", "animations": "off", "skip": ["AppUITests/ScreenshotTests"]}
+```
+
+**A CocoaPods workspace.** Name the workspace, not the project. Leave out `"prepare"` if `Pods` is in git. With the app in `ios/`, write
+`"ios/App.xcworkspace"` and `"cd ios && pod install"`.
+
+```json
+{"workspace": "App.xcworkspace", "scheme": "App", "prepare": "pod install"}
+```
+
+**XcodeGen or Tuist.** `"prepare"` is the command that makes the project. It must not open Xcode. It runs the first time, and again when files come
+or go or the project's definition changes. The scheme needs the UI tests in its test action.
+
+```json
+{"prepare": "xcodegen generate", "project": "App.xcodeproj", "scheme": "App"}
+```
+
+```json
+{"prepare": "tuist generate --no-open", "workspace": "App.xcworkspace", "scheme": "App"}
+```
+
+**Tests that share one backend, account or port.**
+
+```json
+{"scheme": "App", "lanes": 1}
+```
+
+**More arguments for the build**, such as those the project's CI uses. ios-slim already passes the project, scheme, test plan, destination and
+derived data.
+
+```json
+{"scheme": "App", "build": ["-skipMacroValidation", "-skipPackagePluginValidation"]}
+```
+
+## When to stop
+
+Say that ios-slim isn't worth it here, with the reason and the numbers you have, and [undo what you did](#undo), if
+
+- the project has no UI tests of Xcode's, or hardly any;
+- after two runs of each kind the saving is no larger than the difference between two runs of the same kind;
+- a class passes with `--without all`, fails without it, and leaving out one part doesn't help;
+- the project needs code coverage, the `.xcresult` or a real device from these runs;
+- `ios-slim doctor` can't get to exit 0, or the Mac has an Intel processor.
+
+If only one person or agent tests on this Mac, mention `xcodebuild -parallel-testing-enabled YES` too. It needs no install, and we haven't
+compared the two.
+
+## Undo
+
+**In the project:** delete `.ios-slim/` and `.ios-slim.json`, the line in `AGENTS.md` or `CLAUDE.md`, and, if you added them, `SlimReset.swift` and
+its line at the root view.
+
+**On the Mac:** `ios-slim uninstall`. It removes the simulators it made, the command, the skill and its files. Every project on this Mac loses them,
+so ask first, unless you installed it just now. Then delete `~/ios-slim`, the line in `~/.zshenv` if you added one, and
+`~/.cache/ios-slim/config.json` if somebody made one.

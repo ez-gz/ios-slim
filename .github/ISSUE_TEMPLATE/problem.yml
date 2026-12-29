@@ -1,0 +1,33 @@
+name: A problem
+description: A run fails, stalls, waits or says something that it shouldn't
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: With the command, and its last 30 lines.
+    validations:
+      required: true
+  - type: dropdown
+    id: stock
+    attributes:
+      label: Does it also happen with `--without all`?
+      options:
+        - "No"
+        - "Yes"
+        - Not tried
+        - It isn't about a test run
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `ios-slim doctor`
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: From the run's folder, `.ios-slim/runs/<run>`
+      description: The part of `lane-1.log` around the problem, or `result.json`. They show your app's names and screens, so look through them first.

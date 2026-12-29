@@ -1,0 +1,45 @@
+Test Suite 'Selected tests' started at 2026-12-28 22:00:30.667.
+Test Suite 'DemoTests.xctest' started at 2026-12-28 22:00:30.667.
+Test Suite 'DemoTests.xctest' passed at 2026-12-28 22:00:30.668.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2026-12-28 22:00:30.668.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+◇ Test run started.
+↳ Testing Library Version: 2503
+↳ Target Platform: arm64-apple-ios17.0-simulator
+◇ Suite Shelf started.
+◇ Test holds() started.
+◇ Test holds() started (repetition 2).
+✔ Test holds() passed after 0.001 seconds.
+◇ Test breaks() started.
+✘ Test breaks() recorded an issue at LibraryTests.swift:12:27: Expectation failed: 1 == 2
+↳ 1 == 2 → false
+◇ Test breaks() started (repetition 2).
+✘ Test breaks() recorded an issue at LibraryTests.swift:12:27: Expectation failed: 1 == 2
+↳ 1 == 2 → false
+✘ Test breaks() failed after 0.005 seconds with 1 issue.
+​➜ Test off() skipped: "later"
+​◇ Test "a name / with words" started.
+◇ Test case passing 1 argument n → 1 to "a name / with words" started.
+​◇ Test case passing 1 argument n → 1 to "a name / with words" started (repetition 2).
+​◇ Test case passing 1 argument n → 2 to "a name / with words" started.
+​◇ Test case passing 1 argument n → 2 to "a name / with words" started (repetition 2).
+​✔ Test "a name / with words" with 2 test cases passed after 0.001 seconds.
+◇ Suite "Inner shelf" started.
+◇ Test holds() started.
+◇ Test holds() started (repetition 2).
+✔ Test holds() passed after 0.001 seconds.
+✔ Suite "Inner shelf" passed after 0.001 seconds.
+✘ Suite Shelf failed after 0.006 seconds with 1 issue.
+✘ Test run with 5 tests in 2 suites failed after 0.009 seconds with 1 issue.
+2026-12-28 22:00:48.740 xcodebuild[5323:45253894] [MT] IDETestOperationsObserverDebug: 19.946 elapsed -- Testing started completed.
+2026-12-28 22:00:48.740 xcodebuild[5323:45253894] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-28 22:00:48.740 xcodebuild[5323:45253894] [MT] IDETestOperationsObserverDebug: 19.946 sec, +19.946 sec -- end
+
+
+Failing tests:
+	Shelf.breaks()
+
+** TEST EXECUTE FAILED **
+
+Testing started
