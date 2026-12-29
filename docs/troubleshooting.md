@@ -57,7 +57,7 @@ about what came after. Crash reports are in `~/Library/Logs/DiagnosticReports`.
 |---|---|
 | Nothing | `.slimResets` isn't on the root view, the build has no `DEBUG`, or `session` is in `without` |
 | `didn't start over (not heard)` | The main thread didn't answer for 8 s after a test |
-| `didn't start over (heard)` | The reset took more than 17 s, or a sheet didn't close in 5 s |
+| `didn't start over (heard)` | The reset took more than 17 s, a sheet didn't close in 5 s, or the app has a second window |
 
 A second `launch()` in a test, or one after `app.terminate()`, is always a real one.
 

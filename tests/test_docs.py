@@ -2,7 +2,7 @@
 import re, unittest
 from pathlib import Path
 
-from ios_slim import cli, config, runner
+from ios_slim import cli, config, xctestrun
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGES = {p: p.read_text() for p in [*ROOT.glob("*.md"), *ROOT.glob("docs/*.md"), *ROOT.glob("skills/*/*.md"), *ROOT.glob("examples/*/*.md")]}
@@ -27,13 +27,13 @@ class TestDocs(unittest.TestCase):
         self.each(r"\]\((?!https?:)([^)\s]+)\)", broken)
 
     def test_files_named_are_there(self):
-        self.each(r"`((?:ios-slim|inject|kit|bench|tests|examples|docs|skills)/[\w./-]+\.\w+)`", lambda _, path: not (ROOT / path).exists())
+        self.each(r"`((?:ios-slim|ios_slim|inject|kit|bench|tests|examples|docs|skills)/[\w./-]+\.\w+)`", lambda _, path: not (ROOT / path).exists())
 
     def test_commands_exist(self):
         self.each(r"`(?:[\w./~]*/)?ios-slim ([a-z]+)", lambda _, name: name not in {c.split()[0] for c in cli.COMMANDS})
 
     def test_parts_exist(self):
-        self.each(r"--without ([a-z,]+)", lambda _, parts: not set(parts.split(",")) <= {*runner.PARTS, "all"})
+        self.each(r"--without ([a-z,]+)", lambda _, parts: not set(parts.split(",")) <= {*xctestrun.PARTS, "all"})
 
     def test_settings_exist(self):
         known = {*config.PROJECT, *config.MAC, "up", "down", "idle"}

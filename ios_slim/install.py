@@ -1,4 +1,5 @@
-"""Install a link and the skill, not a second copy of ios-slim."""
+"""Install a link and the skill, not a second copy of ios-slim.
+Never replace someone else's files or remove simulators named by the user."""
 import contextlib, fcntl, json, os, re, shutil, signal
 from pathlib import Path
 

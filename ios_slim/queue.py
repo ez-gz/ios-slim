@@ -1,8 +1,8 @@
-"""This Mac's simulators, shared by everything that needs one.
+"""This Mac's simulators, and its named turns, shared by everything that needs one.
 
 There is no server. Every call takes a short lock, clears away callers that died, decides who is next and saves. A job is its
-caller's process: when that goes, however it goes, its simulators are free again. The rules are in core.py; whether the Mac
-has room for one more is machine.py's.
+caller's process: when that goes, however it goes, its simulators are free again, once child.py has had time to stop what used
+them (GRACE). The rules are in core.py; whether the Mac has room for one more is machine.py's.
 """
 import contextlib, ctypes, fcntl, json, os, re, shutil, subprocess, sys, time
 
@@ -177,13 +177,13 @@ def look_for_room():
 
 def kind_of_simulator(listed, device):
     """(the device's name, the newest iOS runtime that has it or None), from what `simctl list -j` says."""
-    has = lambda r: [d["name"] for d in r.get("supportedDeviceTypes", [])]
+    device_names = lambda r: [d["name"] for d in r.get("supportedDeviceTypes", [])]
     runtimes = sorted((r for r in listed.get("runtimes", []) if r["isAvailable"] and ".iOS-" in r["identifier"]),
                       key=lambda r: [int(x) for x in r["version"].split(".")])
     if not device:
-        plain = [int(name[7:]) for r in runtimes for name in has(r) if name.startswith("iPhone ") and name[7:].isdigit()]
+        plain = [int(name[7:]) for r in runtimes for name in device_names(r) if name.startswith("iPhone ") and name[7:].isdigit()]
         device = f"iPhone {max(plain)}" if plain else "iPhone"
-    return device, next((r for r in reversed(runtimes) if device in has(r)), None)
+    return device, next((r for r in reversed(runtimes) if device in device_names(r)), None)
 
 
 def simulator(n):

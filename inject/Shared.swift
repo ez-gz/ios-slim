@@ -10,7 +10,7 @@ enum Shared {
     static let folder = "/tmp/ios-slim-\(getuid())/\(device)"
 
     /// The parts to leave out, to rule one out when a test misbehaves. `ios-slim test --without` has fewer and larger ones
-    /// (`PARTS` in ios_slim/runner.py says which of these each stands for).
+    /// (`PARTS` in ios_slim/xctestrun.py says which of these each stands for).
     private static let without = Set((environment["IOS_SLIM_WITHOUT"] ?? "").split(separator: ",").map(String.init))
     static func has(_ part: String) -> Bool { !without.contains(part) }
 
@@ -31,7 +31,8 @@ enum Shared {
     }
 
     /// The method, if it still takes and returns what it did when this was written. Called any other way it would crash, so
-    /// after an Xcode or iOS that changed one, that part is left out and says so.
+    /// after an Xcode or iOS that changed one, that part is left out and says so. What is there may already be the app's own
+    /// replacement, or an SDK's: call the implementation you found, and both run.
     static func method(_ type: AnyClass?, _ name: String, _ encoding: String) -> Method? {
         guard let type, let method = class_getInstanceMethod(type, NSSelectorFromString(name)) else { unfit(name); return nil }
         let now = method_getTypeEncoding(method).map { String(cString: $0) } ?? "?"

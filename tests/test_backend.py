@@ -1,0 +1,67 @@
+import json, os, re, time
+from unittest.mock import Mock, patch
+
+from ios_slim import backend
+from support import Command, Sandbox, mac, until
+
+
+class TestBackend(Command):
+    def test_pass_and_lane_hook(self):
+        settings = self.project / ".ios-slim.json"
+        hook = 'echo "LANE=$IOS_SLIM_LANE:$SIM_UDID" >> "$IOS_SLIM_ENV"'
+        settings.write_text(json.dumps(dict(json.loads(settings.read_text()), lane={"up": hook})))
+        result, out = self.finish(self.launch("pass", "UI"))
+        self.assertIn("2 passed, 0 failed", out)
+        self.assertEqual(set(result["tests"]), {"UI/Alpha/testOne", "UI/Alpha/testTwo"})
+        ui = self.calls()[0]["data"]["UI"]
+        for key in ("EnvironmentVariables", "TestingEnvironmentVariables", "UITargetAppEnvironmentVariables"):
+            self.assertEqual(ui[key]["LANE"], "1:first")
+        self.assertTrue(ui["TestingEnvironmentVariables"]["DYLD_INSERT_LIBRARIES"].endswith("libios-slim-runner.dylib:/existing"))
+
+    def test_a_failed_lane_up_names_its_log(self):
+        self.settings(lane={"up": "echo first; echo no database; exit 7"})
+        out = self.ends(self.launch("pass", "UI"), 2, self.THREE)
+        path, = set(re.findall(r"lane\.up failed \(exit code 7\): first\nno database\nAll of it: (\.ios-slim/runs/\S+/lane-1\.env\.log)\n", out))
+        self.assertEqual((self.project / path).read_text(), "first\nno database\n")
+
+    def test_a_lane_up_that_takes_too_long_is_named_too(self):
+        hook = {"up": "echo waiting; /bin/sleep 9"}
+        with patch.object(backend, "SETUP", .5), self.assertRaisesRegex(RuntimeError, r"lane\.up failed \(it took longer than 0\.5 s\): waiting\nAll of it: lane-1\.env\.log"):
+            backend.up(str(self.project), str(self.project), hook, {"IOS_SLIM_LANE": "1"})
+
+
+class Parts(Sandbox):
+    @mac
+    def test_a_failed_request_replies_and_fails_the_run(self):
+        folder = self.base / "scratch" / "first"
+        request, reply = folder / "host.request", folder / "host.ack"
+        problems = []
+
+        done = Mock()
+
+        def poll(_):
+            if done.wait.call_count == 1:
+                request.write_text("one\nopen\ntwo words")
+                return False
+            return True
+
+        done.wait.side_effect = poll
+        command = 'answer() { echo "$IOS_SLIM_LANE:$2"; echo "no data" >&2; exit 1; }; answer'
+        backend.answer(str(self.project), command, "first", {"IOS_SLIM_LANE": "2"}, done, problems)
+        self.assertEqual(reply.read_text(), "one\nfailed\n2:two words\n")
+        self.assertEqual(problems, ["request open two words failed: no data"])
+        self.assertFalse(request.exists())
+
+    @mac
+    def test_a_use_is_on_record_until_lane_down_runs(self):
+        self.tool("git", "exit 1")
+        os.environ["PATH"] += ":/bin:/usr/bin"
+        used = lambda: [p.read_text().split(" ", 1)[1] for p in self.home.glob("lane-2-*.used")]
+        lane = {"down": 'echo "$IOS_SLIM_LANE" >> down', "idle": 1}
+        backend.down_when_idle(str(self.project), "2", "id", lane)
+        backend.down_when_idle(str(self.project), "2", "id", lane)   # used again: the first one has nothing to do
+        self.assertEqual(used(), [str(self.project)])
+        until((self.project / "down").exists)
+        self.assertEqual(used(), [])
+        time.sleep(.2)
+        self.assertEqual((self.project / "down").read_text(), "2\n")

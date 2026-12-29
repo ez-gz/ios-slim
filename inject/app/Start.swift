@@ -1,5 +1,7 @@
 import UIKit
 
+/// Puts the app's parts in place. These names are finer than those of `ios-slim test --without`; `PARTS` in ios_slim/xctestrun.py
+/// says which belong to which. With `--without all` the library isn't loaded.
 @_cdecl("slim_app_start")
 public func start() {
     guard Bundle.main.bundlePath.hasSuffix(".app") else { return }   // not an app extension

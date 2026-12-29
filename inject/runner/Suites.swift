@@ -12,7 +12,8 @@ import XCTest
 /// class, or a new test if those are shared, takes the file away and takes nothing more, whichever it is: waiting for a
 /// particular one takes much longer.
 ///
-/// `ios-slim test` checks afterwards that every test of every class was run.
+/// `ios-slim test` checks afterwards that every test of every class was run. Only `--without all` leaves this out, and then one
+/// simulator runs everything.
 @MainActor
 enum Suites {
     private static var folder = Shared.environment["IOS_SLIM_QUEUE"].flatMap { $0.isEmpty ? nil : $0 }
@@ -106,8 +107,9 @@ enum Suites {
 
     // The order
 
-    private static let canSort = class_getInstanceVariable(XCTestSuite.self, "_mutableTests") != nil
-        || XCTestSuite.instancesRespond(to: NSSelectorFromString("setMutableTests:"))
+    /// Whether `set` finds an object to replace: with anything else there it would raise an exception, in every run.
+    private static let canSort = XCTestSuite.instancesRespond(to: NSSelectorFromString("setMutableTests:"))
+        || class_getInstanceVariable(XCTestSuite.self, "_mutableTests").flatMap(ivar_getTypeEncoding).map { String(cString: $0).hasPrefix("@") } == true
 
     private static func set(_ tests: [XCTest], in suite: XCTestSuite) { suite.setValue(NSMutableArray(array: tests), forKey: "mutableTests") }
 
@@ -193,6 +195,9 @@ final class Observer: NSObject, XCTestObservation {
         guard Thread.isMainThread else { return }
         MainActor.assumeIsolated { Session.isFresh = true }
         Taps.watched = true
+        // If the last test's tap failed, XCTest ended that test with an exception, past the line that says the tap is over. A swipe
+        // would be hurried like a tap, and each look at a covered button take 3 s.
+        Taps.tapping = false
         testCase.addTeardownBlock { @MainActor in
             Taps.failIfLate()
             Taps.watched = false   // the class's own tearDown() is still to come, and nobody asks after it
@@ -209,7 +214,7 @@ final class Observer: NSObject, XCTestObservation {
 
     func testCase(_ testCase: XCTestCase, didRecord issue: XCTIssue) {
         guard Thread.isMainThread, let folder = Shared.environment["IOS_SLIM_FAILURES"], recorded.insert(testCase.name).inserted else { return }
-        // Letters of every alphabet stay, or two tests may get one file. The same in ios_slim/runner.py, `file_name`.
+        // Letters of every alphabet stay, or two tests may get one file. The same in ios_slim/lane.py, `file_name`.
         let stem = testCase.name.replacingOccurrences(of: "[^A-Za-z0-9\\u0080-\\U0010FFFF]+", with: "_", options: .regularExpression)
             .trimmingCharacters(in: ["_"])
         let base = URL(fileURLWithPath: folder).appendingPathComponent(stem)

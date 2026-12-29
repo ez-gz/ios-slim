@@ -1,6 +1,9 @@
 import notify
 import XCTest
 
+/// When a `tap()` starts and ends. The app says when its screen is still, when the tap has been handled, and whether it was lost
+/// (`Stillness`, `Touches` and `Lost` in inject/app), in place of pauses long enough for the slowest case. `--without taps` leaves
+/// all of it out, and the fast waits with it.
 @MainActor
 enum Taps {
     /// How long a tap that follows a wait lets the screen settle, at most. A tap on a button still sliding is dropped.
@@ -19,9 +22,10 @@ enum Taps {
 
     // MARK: Before a tap
 
-    static func settleFirst() {
-        Waits.exchange("tap", #selector(XCUIElement.slimTap))
-        Waits.exchange("isHittable", #selector(XCUIElement.slimIsHittable))
+    /// False if one of them can't be replaced here.
+    static func settleFirst() -> Bool {
+        let tap = Waits.exchange("tap", #selector(XCUIElement.slimTap))
+        return Waits.exchange("isHittable", #selector(XCUIElement.slimIsHittable)) && tap
     }
 
     /// What is left of `settle` since the last wait saw its element, or less: until the app says that nothing moves.
@@ -74,15 +78,19 @@ enum Taps {
     /// of that. For a plain `tap()` the completion is called as soon as the app says the finger has lifted. Finding the
     /// element, whether it is covered and waiting for idle stay XCTest's. The next event first waits for this one's real
     /// completion, and a tap that lands outside the app is never reported, so it takes as long as it always did.
+    ///
+    /// A device button doesn't go through that method, and fails the test while a touch is still ending. So it waits too, and if it
+    /// can't be made to, no tap ends early.
     static func endEarly() {
-        guard let method = Shared.method(NSClassFromString("XCTRunnerDaemonSession"), "synthesizeEvent:completion:", "@32@0:8@16@?24") else { return }
+        guard let method = Shared.method(NSClassFromString("XCTRunnerDaemonSession"), "synthesizeEvent:completion:", "@32@0:8@16@?24"),
+              let press = Shared.method(XCUIDevice.self, "pressButton:", "v24@0:8q16") else { return }
         let selector = NSSelectorFromString("synthesizeEvent:completion:")
         typealias Completion = @convention(block) (Bool, NSError?) -> Void
         typealias Send = @convention(c) (AnyObject, Selector, AnyObject, @escaping Completion) -> AnyObject?
         let original = unsafeBitCast(method_getImplementation(method), to: Send.self)
         let send: @convention(block) (AnyObject, AnyObject, @escaping Completion) -> AnyObject? = { session, event, completion in
             finishLast()
-            guard tapping, watched else { return original(session, selector, event, completion) }
+            guard tapping, watched, takesBoolAndError(completion as AnyObject) else { return original(session, selector, event, completion) }
             let finished = DispatchSemaphore(value: 0), once = Once(), start = Date().timeIntervalSince1970
             inFlight = finished
             DispatchQueue.global(qos: .userInteractive).async {
@@ -101,13 +109,18 @@ enum Taps {
             }
         }
         method_setImplementation(method, imp_implementationWithBlock(send))
-        // A device button doesn't go through that method, and fails the test while a touch is still ending.
-        if let press = Shared.method(XCUIDevice.self, "pressButton:", "v24@0:8q16") {
-            typealias Press = @convention(c) (AnyObject, Selector, Int) -> Void
-            let original = unsafeBitCast(method_getImplementation(press), to: Press.self)
-            let wait: @convention(block) (AnyObject, Int) -> Void = { finishLast(); original($0, NSSelectorFromString("pressButton:"), $1) }
-            method_setImplementation(press, imp_implementationWithBlock(wait))
-        }
+        typealias Press = @convention(c) (AnyObject, Selector, Int) -> Void
+        let button = unsafeBitCast(method_getImplementation(press), to: Press.self)
+        let wait: @convention(block) (AnyObject, Int) -> Void = { finishLast(); button($0, NSSelectorFromString("pressButton:"), $1) }
+        method_setImplementation(press, imp_implementationWithBlock(wait))
+    }
+
+    /// The method's types say only "a block". This one is called from here, and with other arguments it would crash.
+    nonisolated private static func takesBoolAndError(_ block: AnyObject) -> Bool {
+        let now = blockSignature(block).map { String(cString: $0) } ?? "?"
+        if now == "v20@?0B8@\"NSError\"12" { return true }
+        unfit("synthesizeEvent's completion (\(now))")
+        return false
     }
 
     // MARK: A covered button
@@ -149,6 +162,8 @@ enum Taps {
         method_setImplementation(method, imp_implementationWithBlock(find))
     }
 }
+
+@_silgen_name("_Block_signature") private func blockSignature(_ block: AnyObject) -> UnsafePointer<CChar>?
 
 extension XCUIElement {
     @objc func slimTap() {

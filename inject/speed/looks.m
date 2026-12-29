@@ -3,6 +3,7 @@
 //   - XCTest writes a debug line, every element's description in it, for each value it reads, and only then asks whether
 //     anyone listens.
 //   - A navigation bar goes through all the views under it again each time it is asked for one of its elements.
+// Off together with conformances.c.
 #import <Foundation/Foundation.h>
 #import <dlfcn.h>
 #import <objc/runtime.h>
@@ -35,7 +36,9 @@ static void listOnce(void) {
   Method method = class_getInstanceMethod(bar, @selector(accessibilityElements));
   if (done || !method || method == class_getInstanceMethod(objc_getClass("UIView"), @selector(accessibilityElements))) return;
   done = true;
-  if (slim_method(bar, "accessibilityElements", "@16@0:8")) elements = (void *)method_setImplementation(method, (IMP)elementsOnce);
+  if (!slim_method(bar, "accessibilityElements", "@16@0:8")) return;
+  elements = (void *)method_getImplementation(method);   // first: another thread may ask as soon as it is replaced
+  method_setImplementation(method, (IMP)elementsOnce);
 }
 
 static void *formatUnlessLogging(id self, SEL _cmd, NSString *text, va_list values) {

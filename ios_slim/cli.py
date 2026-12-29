@@ -1,7 +1,8 @@
-"""Run iOS tests from many sessions on one Mac."""
+"""Dispatch bin/ios-slim commands and diagnose this Mac.
+Leave the test verdict to runner.py so nothing prints after it."""
 import argparse, difflib, json, os, platform, shutil, signal, subprocess, sys, tempfile, time
 
-from . import __version__, child, config, install, machine, queue, runner, slim
+from . import __version__, build, child, config, install, lane, machine, queue, runner, slim
 
 COMMANDS = {
     "test [TEST...]": "build if needed, then test",
@@ -27,7 +28,7 @@ def run(command):
     try:
         n, udid = queue.wait(job, say=say)
         try:
-            runner.boot(udid, c, say)
+            lane.boot(udid, c, say)
         except BaseException:
             queue.give(job, n, broken=True)
             raise
@@ -70,6 +71,29 @@ def doctor(installing=False):
     except (SystemExit, OSError) as error:
         check(False, f"can't use {config.HOME}/config.json", config.explain(error) or str(error))
         return 1
+    check_xcode(c, home, check)
+    if not installing:
+        blocked = list(install.conflicts())
+        for path in blocked:
+            print("      " + install.move(path))
+        if not blocked and not install.current():
+            print("      the skill for agents is missing or old: ios-slim install")
+    r = machine.reading()
+    stuck = machine.frozen(r)
+    danger = stuck or machine.trouble(r)
+    check(not danger, machine.line(r), (danger or "") + ("." if stuck else '. Wait until "ios-slim doctor" exits 0.'))
+    if home:
+        with queue.locked() as (state, _):
+            why = queue.cannot_open(state, c) or machine.no_room(r, c["idle"], c["free"])
+        print("      the queue would " + (f"not open another simulator now: {why}" if why else "open another simulator now"))
+        stops = machine.stopped()
+        print("      runs stopped to protect the Mac:" + ("" if stops else " none"))
+        for line in stops:
+            print("      " + line)
+    return 0 if fine else 1
+
+
+def check_xcode(c, home, check):
     try:
         xcode = subprocess.run(["xcodebuild", "-version"], capture_output=True, text=True)
         version = " ".join(xcode.stdout.split()) if not xcode.returncode else ""
@@ -97,29 +121,28 @@ def doctor(installing=False):
             others = [d["name"] for d in devices if d["state"] == "Booted" and not queue.named(d, c) and d["udid"] not in c["devices"]]
             print(f"      {len(others)} other booted simulators" + (": " + ", ".join(others) if others else ""))
         if home:
-            if runner.libraries(lambda text: print("      " + text)):
+            if build.libraries(lambda text: print("      " + text)):
                 print("ok    the libraries build with this Xcode")
             else:
                 print("      tests can still run at Xcode's speed: ios-slim test --without all")
-    if not installing:
-        blocked = list(install.conflicts())
-        for path in blocked:
-            print("      " + install.move(path))
-        if not blocked and not install.current():
-            print("      the skill for agents is missing or old: ios-slim install")
-    r = machine.reading()
-    stuck = machine.frozen(r)
-    danger = stuck or machine.trouble(r)
-    check(not danger, machine.line(r), (danger or "") + ("." if stuck else '. Wait until "ios-slim doctor" exits 0.'))
-    if home:
+
+
+def show_queue(argv):
+    commands = "\n".join(f"  {usage:22} {text}" for usage, text in COMMANDS.items())
+    p = argparse.ArgumentParser(prog="ios-slim", formatter_class=argparse.RawDescriptionHelpFormatter,
+                                usage="ios-slim [--json] | ios-slim COMMAND [--help]",
+                                description="With no command: who has which simulator, and who is next.\n\n" + commands,
+                                epilog=f"Docs: {install.ROOT}/docs\nSettings: {os.path.abspath(config.__file__)}",
+                                allow_abbrev=False)
+    p.add_argument("--json", action="store_true", help="show the queue as data")
+    p.add_argument("--version", action="version", version=__version__, help="show the version")
+    if p.parse_args(argv).json:
         with queue.locked() as (state, _):
-            why = queue.cannot_open(state, c) or machine.no_room(r, c["idle"], c["free"])
-        print("      the queue would " + (f"not open another simulator now: {why}" if why else "open another simulator now"))
-        stops = machine.stopped()
-        print("      runs stopped to protect the Mac:" + ("" if stops else " none"))
-        for line in stops:
-            print("      " + line)
-    return 0 if fine else 1
+            pass
+        print(json.dumps(state, indent=1))
+    else:
+        print(queue.view())
+    return 0
 
 
 def dispatch(argv):
@@ -131,21 +154,7 @@ def dispatch(argv):
             return 2
         raise queue.Refused(message)
     if not argv or argv[0].startswith("-"):
-        commands = "\n".join(f"  {usage:22} {text}" for usage, text in COMMANDS.items())
-        p = argparse.ArgumentParser(prog="ios-slim", formatter_class=argparse.RawDescriptionHelpFormatter,
-                                    usage="ios-slim [--json] | ios-slim COMMAND [--help]",
-                                    description="With no command: who has which simulator, and who is next.\n\n" + commands,
-                                    epilog=f"Docs: {install.ROOT}/docs\nSettings: {os.path.abspath(config.__file__)}",
-                                    allow_abbrev=False)
-        p.add_argument("--json", action="store_true", help="show the queue as data")
-        p.add_argument("--version", action="version", version=__version__, help="show the version")
-        if p.parse_args(argv).json:
-            with queue.locked() as (state, _):
-                pass
-            print(json.dumps(state, indent=1))
-        else:
-            print(queue.view())
-        return 0
+        return show_queue(argv)
 
     name, args = argv[0], argv[1:]
     commands = {usage.split()[0]: (usage, text) for usage, text in COMMANDS.items()}

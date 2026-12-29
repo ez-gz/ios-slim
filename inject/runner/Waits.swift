@@ -1,7 +1,7 @@
 import XCTest
 
 /// XCTest's own waits look about once a second, so each costs ~1 s even when the answer is already true. These have the
-/// same contract and look whenever the screen has changed.
+/// same contract and look whenever the screen has changed. `--without waits` leaves this file out.
 @MainActor
 enum Waits {
     /// When the element a wait returned last first existed, or was gone; the next tap settles from there.
@@ -31,10 +31,12 @@ enum Waits {
         method_setImplementation(method, imp_implementationWithBlock(wait))
     }
 
-    static func exchange(_ theirs: String, _ ours: Selector) {
+    /// False if XCTest's method isn't what ours is written for.
+    @discardableResult static func exchange(_ theirs: String, _ ours: Selector) -> Bool {
         guard let b = class_getInstanceMethod(XCUIElement.self, ours), let types = method_getTypeEncoding(b),
-              let a = Shared.method(XCUIElement.self, theirs, String(cString: types)) else { return }
+              let a = Shared.method(XCUIElement.self, theirs, String(cString: types)) else { return false }
         method_exchangeImplementations(a, b)
+        return true
     }
 }
 

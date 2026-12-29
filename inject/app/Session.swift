@@ -6,10 +6,11 @@ import UIKit
 ///
 /// Only for an app that says it can start over: `kit/SlimReset.swift`, copied into the app, is how it says so. Before the
 /// app is asked, what a launch would have cleared is cleared here (sheets, the keyboard), and `ProcessInfo.arguments`,
-/// `.environment` and `UserDefaults` give what the new test asked for, as they would after a launch.
+/// `.environment` and `UserDefaults` give what the new test asked for, as they would after a launch. `--without session` leaves
+/// it out, and every launch is a real one.
 @MainActor
 enum Session {
-    private struct Command: Decodable { let id: String; let arguments: [String]; let environment: [String: String] }
+    private struct Command: Decodable { let id, bundle: String; let arguments: [String]; let environment: [String: String] }
     private static var token: Int32 = 0
     private static var lastID: String?
     private static var replaced = false
@@ -24,6 +25,7 @@ enum Session {
             MainActor.assumeIsolated {
                 guard !replaced else { return }
                 replaceArguments()
+                guard replaced else { return }   // the next test would run with this one's arguments
                 notify_register_dispatch(Shared.notification("launch"), &token, .main) { _ in
                     Task { @MainActor in await run() }
                 }
@@ -33,13 +35,17 @@ enum Session {
     }
 
     private static func run() async {
+        // Another app that can start over may still be running. It hears this too, and must not answer for the one that is meant.
         guard let data = FileManager.default.contents(atPath: Shared.folder + "/launch.json"),
-              let command = try? JSONDecoder().decode(Command.self, from: data), command.id != lastID else { return }
+              let command = try? JSONDecoder().decode(Command.self, from: data), command.id != lastID,
+              command.bundle == Bundle.main.bundleIdentifier else { return }
         lastID = command.id
         // Heard, whatever it takes: without this the test can't tell a busy app from one that isn't listening.
         Shared.write(command.id, to: "launch.heard")
-        guard await clearScreen() else {
-            Shared.write(command.id + " no", to: "launch.ack")   // something won't close: a real launch, then
+        // The app has one reset for one root view: a second window, on an iPad, would keep what the last test left in it.
+        let windows = UIApplication.shared.connectedScenes.filter { $0.session.role == .windowApplication }.count
+        guard windows < 2, await clearScreen() else {
+            Shared.write(command.id + " no", to: "launch.ack")   // that, or something won't close: a real launch, then
             return
         }
         use(command)

@@ -2,7 +2,7 @@
 import json, os, plistlib, time
 from pathlib import Path
 
-from ios_slim import child, cli, config, runner
+from ios_slim import build as builder, child, cli, config, lane, report, runner, xctestrun
 
 home = Path(os.environ["IOS_SLIM_HOME"])
 mode = os.environ["SCENARIO"]
@@ -77,7 +77,7 @@ def run(args, log):
         print(*words, file=log, flush=True)
 
     data = plistlib.loads(Path(value(args, "-xctestrun")).read_bytes())
-    env = dict(runner.targets(data))["UI"]["EnvironmentVariables"]
+    env = dict(xctestrun.targets(data))["UI"]["EnvironmentVariables"]
     folder = Path(env["IOS_SLIM_QUEUE"]) if "IOS_SLIM_QUEUE" in env else None
     worker = env.get("IOS_SLIM_WORKER")
     only = [a.split(":", 1)[1] for a in args if a.startswith("-only-testing:")]
@@ -289,7 +289,7 @@ def boot(*_):
         sleep(60)
 
 
-def report(run):
+def broken_report(self, plan, lanes_used):
     raise KeyError("a mistake of ours")
 
 
@@ -303,13 +303,13 @@ def start(args, **kw):
 
 if __name__ == "__main__":
     child.run, child.start = command, start
-    runner.wait_for = lambda process, seconds: process.advance()
-    runner.HERE = runner.INJECT = os.environ["PATH"]
-    runner.libraries, runner.boot = libraries, boot
-    runner.QUIET = float(os.environ.get("QUIET", 60))
-    runner.CHECK = float(os.environ.get("CHECK", 60))
+    lane.wait_for = lambda process, seconds: process.advance()
+    runner.HERE = builder.INJECT = os.environ["PATH"]
+    builder.libraries, lane.boot = libraries, boot
+    config.QUIET = float(os.environ.get("QUIET", 60))
+    builder.CHECK = float(os.environ.get("CHECK", 60))
     if mode == "bug":
-        runner.Run.report = report
+        report.Results.report = broken_report
     config.SCRATCH = str(home / "scratch")
     sleep = time.sleep
     time.sleep = lambda seconds: sleep(min(.01, seconds))

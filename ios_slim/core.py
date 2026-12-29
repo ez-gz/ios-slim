@@ -122,13 +122,14 @@ def ask_back(state, now, cap=99):
     over = busy(state) > cap
     for _ in range(max(len(without), 1 if over else 0) - len(coming)):
         left = {j: [n for n in lanes_of(state, j) if not state["lanes"][n]["yielding"]] for j in state["jobs"]}
-        rich = [j for j in left if len(left[j]) > 1]
-        if not rich:
+        donors = [j for j in left if len(left[j]) > 1]
+        if not donors:
             return
         by_session = {}
         for j in left:
-            by_session[state["jobs"][j]["session"]] = by_session.get(state["jobs"][j]["session"], 0) + len(left[j])
-        most = max(rich, key=lambda j: (by_session[state["jobs"][j]["session"]], len(left[j]), int(j)))
+            session = state["jobs"][j]["session"]
+            by_session[session] = by_session.get(session, 0) + len(left[j])
+        most = max(donors, key=lambda j: (by_session[state["jobs"][j]["session"]], len(left[j]), int(j)))
         state["lanes"][max(left[most], key=int)]["yielding"] = True
     # Nobody is short any more: a class that hasn't ended yet needn't give its lane up.
     if not without and not over:

@@ -3,7 +3,7 @@ from contextlib import ExitStack, redirect_stdout
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from ios_slim import cli, config, install, machine, queue, runner
+from ios_slim import backend, cli, config, install, machine, queue
 from support import Sandbox, mac
 
 
@@ -102,7 +102,7 @@ class Install(Sandbox):
 
     def test_uninstall_waits_for_a_lane_down_that_is_still_to_run(self):
         self.tool("git", "exit 1")
-        used, _ = runner.use(str(self.project), "2")
+        used, _ = backend.use(str(self.project), "2")
         with self.assertRaisesRegex(queue.Refused, rf"`lane.down` of {self.project} .*IOS_SLIM_LANE=2, delete {used}"):
             install.uninstall()
         self.assertFalse((self.user / "deleted").exists())

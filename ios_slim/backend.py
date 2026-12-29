@@ -1,0 +1,67 @@
+"""Run the project's lane.up, request and lane.down commands for runner.py.
+Never tear down a backend that another run has started using."""
+import contextlib, os, subprocess, tempfile, uuid
+
+from . import child, config
+
+SETUP = 600   # seconds that `lane.up` may take
+
+
+def up(root, folder, lane, env):
+    """Runs the project's `lane.up`. What it writes to $IOS_SLIM_ENV goes to the app and the tests."""
+    if not lane.get("up"):
+        return {}
+    path = f"{folder}/lane-{env['IOS_SLIM_LANE']}.env"
+    open(path, "w").close()
+    if lane.get("down"):
+        use(root, env["IOS_SLIM_LANE"])
+    with open(path + ".log", "w+", errors="replace") as log:
+        try:
+            code = child.shell(lane["up"], timeout=SETUP, cwd=root, env={**os.environ, **env, "IOS_SLIM_ENV": path}, stdout=log, stderr=log)
+            why = f"exit code {code}"
+        except RuntimeError as error:   # out of time
+            code, why = 1, error
+        if code:
+            log.seek(0)
+            raise RuntimeError(f"lane.up failed ({why}): {log.read().strip()[-300:]}\nAll of it: {os.path.relpath(log.name)}")
+    with open(path) as f:
+        return dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
+
+
+def answer(root, command, udid, env, done, problems):
+    """Runs the project's `request` command for what a test asks of the Mac (kit/SlimHost.swift)."""
+    folder = config.scratch(udid)
+    asked, answered = folder + "/host.request", folder + "/host.ack"
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(asked)   # of a run that was stopped
+    while not done.wait(0.05):
+        if not os.path.exists(asked):
+            continue
+        with open(asked) as f:
+            nonce, _, words = f.read().partition("\n")
+        os.remove(asked)
+        with tempfile.TemporaryFile("w+") as errors:
+            code, out = child.run(["/bin/bash", "-c", command + ' "$@"', "request", *words.split("\n")], cwd=root,
+                                  env={**os.environ, **env}, stdout=subprocess.PIPE, stderr=errors, text=True)
+            errors.seek(0)
+            if code:
+                problems.append(f"request {' '.join(words.split())} failed: {(errors.read() or out).strip()[-200:]}")
+        with open(answered + ".new", "w") as f:
+            f.write(f"{nonce}\n{'failed' if code else 'ok'}\n{out}")
+        os.replace(answered + ".new", answered)
+
+
+def use(root, n):
+    """Marks a use: a file, and what it says now. It is there until `lane.down` runs (`ios-slim uninstall` asks)."""
+    path, words = f"{config.HOME}/lane-{n}-{config.project_key(root)}.used", f"{uuid.uuid4().hex} {root}"
+    with open(path, "w") as f:
+        f.write(words)
+    return path, words
+
+
+def down_when_idle(root, n, udid, lane):
+    """Leaves a `sleep` that runs `lane.down` afterwards, unless the lane is used again before that."""
+    subprocess.Popen(["/bin/sh", "-c", 'sleep "$1"; [ "$(cat "$2")" != "$3" ] || { rm "$2"; exec /bin/bash -c "$4"; }', "ios-slim",
+                      str(lane.get("idle", 1800)), *use(root, n), lane["down"]],
+                     cwd=root, env={**os.environ, "IOS_SLIM_LANE": n, "SIM_UDID": udid},
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

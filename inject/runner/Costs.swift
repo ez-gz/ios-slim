@@ -2,6 +2,7 @@ import XCTest
 
 /// Where a test's time goes, by kind of call to XCTest: `ios-slim test --costs` prints one "costs:" line per test,
 /// `name count seconds`, each call without the ones inside it. XCTest's own log has no line for reading a label or a frame.
+/// Nothing is replaced without `--costs`.
 @MainActor
 enum Costs {
     private static var isOn = false
