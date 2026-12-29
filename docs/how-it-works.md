@@ -93,15 +93,14 @@ if
 - `xcodebuild` says it failed though no test did, or a `"request"` command failed or wasn't done 10 s after the tests;
 - the runner crashed three times, three lanes didn't come up, or `"timeout"` was reached.
 
-Skipped tests don't fail a run. The line above the verdict counts them: those of which no round passed.
+Skipped tests don't fail a run unless all were skipped. The summary counts those of which no round passed.
 
-**`xcodebuild` doesn't have the last word.** Once every target has ended and nothing was printed for 3 s, ios-slim stops it, which saves 15 to 30 s of
+**`xcodebuild` doesn't have the last word.** Normally ios-slim stops it 3 s after every target has ended and output has stopped, saving 15 to 30 s of
 putting its results together. By then each test's own end has been read, so what is given up is only an error of `xcodebuild`'s about itself. A
 `TEST EXECUTE FAILED` that did arrive fails the run, also one printed while it is being stopped.
 
-**Trials.** `--failed` runs what fails with the project's own settings. A run with `--without`, or with other `--animations` than the project's,
-changes nothing in that list: a pass there would hide a failure that is still to be fixed. With `--repeat`, or several configurations, a test leaves
-the list once every round has passed.
+**Trials.** `--failed` runs what failed or was still running when a run stopped. Changing the project's `--without` or `--animations` makes a trial:
+it changes nothing in that list. A skipped test leaves the list. With `--repeat` or several configurations, a pass needs enough rounds.
 
 ## Contracts
 
@@ -123,7 +122,7 @@ written when the tests are over, so a run that was stopped has none. `failures/`
 **`ios-slim run -- COMMAND`** gives the command `$SIM_UDID` and `$IOS_SLIM_LANE`, and returns its exit code.
 
 **`lane.up`** in `.ios-slim.json` is any command. It gets the same two variables, and may append `NAME=value` lines to the file `$IOS_SLIM_ENV`: they
-reach the app and the tests on that lane. It has 10 minutes. `lane.down` runs when the lane has been unused for `lane.idle` seconds.
+reach the app and the tests on that lane. It has 10 minutes. `lane.down` runs when this project hasn't used the lane for `lane.idle` seconds.
 
 **A test plan with several configurations** has to run each test once in each, times `--repeat`. A configuration that is off isn't counted, nor is
 one for the tests that it leaves out by name (`SkipTestIdentifiers`, `OnlyTestIdentifiers` in the `.xctestrun` file). Not seen: a test that is
@@ -133,8 +132,8 @@ two classes: the class it left would miss a configuration.
 
 Inside ios-slim:
 
-- **The class list** is a folder. `order` has `Target/Class` lines, longest first by last time's durations. A runner takes a class by creating a file
-  of that name in `taken`; the kernel lets one win (`O_EXCL`). If tests are shared, each has a file there too, and `tests/` says which a class has. A
+- **The class list** is a folder. `order` has `Target/Class` lines, longest first by last time's durations. A runner takes a class by creating
+  `taken/Target.Class`; the kernel lets one win (`O_EXCL`). If tests are shared, each has a file there too, and `tests/` says which a class has. A
   file `yield-N` asks for a lane back, and the runner that removes it is the one that goes.
 - **The app and the test runner** talk through files in `/tmp/ios-slim-<uid>/<simulator id>/`, which both see because a simulator shares the Mac's
   file system. The count of the app's layouts is memory that both have.
@@ -151,7 +150,7 @@ The tests are yours, unchanged, on Apple's simulator, run by Apple's `xcodebuild
 - **That doesn't catch a method that looks the same and does something else.** For that there are audits. `IOS_SLIM_CHANGES=audit ios-slim test`
   compares the layout signal with looking every 0.1 s. `inject/speed/check.sh` compares the speed library, which stands in for two functions of the
   Swift runtime and two of the system's loader, with that runtime. ios-slim runs the second by itself, once for each build of the libraries and iOS.
-- **What it repairs, it reports:** a stalled test that passed the second time, and every tap made twice.
+- **What it repairs, it reports:** a stalled test that passed the second time, and the first ten lost taps. The lane logs have them all.
 - **One run answers "is it ios-slim?"** `--without all` loads no library, changes nothing in the `.xctestrun` file but what your `lane.up` passes on,
   and uses one lane.
 
@@ -256,8 +255,8 @@ simulator. **Without ios-slim:** Xcode's parallel testing shares classes the sam
 ### Help with the last classes
 
 A class belongs to one lane, so a run of two classes uses two, however many are free. With `"share": "tests"` a lane with no class left helps with one
-that is still going, from its last test, while its owner comes from the front. The whole demo gained nothing, because its classes end together. **It
-is off by default** because it changes the order inside a class, which Xcode never does. `ios-slim test --backwards` finds the tests that mind.
+that is still going, from its last test, while its owner comes from the front. With `--repeat` or several configurations of a target, classes stay
+whole. **It is off by default** because it changes the order inside a class. `ios-slim test --backwards` finds the tests that mind.
 `class func setUp()` runs once more in each lane that helps.
 
 ### No log stream, no film
@@ -269,7 +268,8 @@ for screenshots instead. **Can go wrong:** `os_log` and `Logger` lines are missi
 ### Starting and ending at once
 
 `xcodebuild` shuts down a simulator that it booted itself, so ios-slim boots it and leaves it on. After the last summary it stops `xcodebuild` after 3
-s of silence, or 60 s if it needs the result bundle to check a Swift Testing name. Xcode's diagnosis after a failure, which took minutes, is off.
+s of silence, or 60 s if it needs the result bundle to check a Swift Testing name. With `--repeat` it waits for Xcode's own last line.
+It turns off Xcode's diagnosis after a failure on Xcode 16 and up, except with `--without all`.
 **Can go wrong:** simulators keep their memory for half an hour; `ios-slim off` ends that. **Without ios-slim:** `xcrun simctl bootstatus UDID -b`,
 and `-collect-test-diagnostics never`.
 
@@ -331,9 +331,10 @@ the app says that no action ran. The test checks that the button is still there 
 names each, because people lose those taps too. To test it, every fourth tap was called off on purpose. For menus there is only one forced case, and
 21 ordinary taps without a false alarm.
 
-**Can go wrong:** a test about a button's first tap must not get a second. It starts with `setenv("IOS_SLIM_ONE_TAP", "1", 1)`. So does one about a
-menu that stays open after its item has run (`.keepsMenuPresented`) and makes its items anew. A tap lost in UIKit's
-own controls goes unnoticed, as before. **Without ios-slim:** hard. Never repeat a tap [without asking the app](lessons.md#what-didnt-work).
+**Can go wrong:** a test about a button's first tap must not get a second. It starts with `setenv("IOS_SLIM_ONE_TAP", "1", 1)`. This also skips the
+wait for a disabled button to become enabled. Use it too for a menu that stays open after its item has run (`.keepsMenuPresented`) and makes its
+items anew. A tap lost in UIKit's own controls goes unnoticed, as before. **Without ios-slim:** hard. Never repeat a tap
+[without asking the app](lessons.md#what-didnt-work).
 
 ### Waiting for a covered button
 
@@ -416,7 +417,7 @@ wrong:** [it builds too often, or misses a change](troubleshooting.md#it-tests-o
 ### One build at a time, outside the lanes
 
 Two compiles at once take longer than one after the other, and starve running tests. The build is for one processor type and without the editor's
-index. **Without ios-slim:** `ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO`. Your own builds can stand in the same line:
+index. **Without ios-slim:** `ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO`. Your own builds can stand in the same line:
 `ios-slim turn build -- xcodebuild …`.
 
 ### A compile cache for all checkouts

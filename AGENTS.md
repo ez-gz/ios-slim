@@ -72,11 +72,11 @@ bin/ios-slim test --help                           # safe, as is --help on every
 These need a simulator and load the Mac. Ask first if others are working:
 
 ```sh
-(cd examples/Demo && ../../bin/ios-slim test)                  # with everything
-(cd examples/Demo && ../../bin/ios-slim test --without all)    # as Xcode would, to compare
+(cd examples/Demo && ../../bin/ios-slim test)                  # defaults, animations on
+(cd examples/Demo && ../../bin/ios-slim test --without all)    # no libraries, still a slim simulator
 bench/run.sh                                                   # four ways, four times each, in turns: ~7 min a round
 ```
 
 After a change to `inject/`, or with a new Xcode, also run with `IOS_SLIM_CHANGES=audit`, and `inject/speed/check.sh` if it was in `speed/`.
 `IOS_SLIM_MEMORY=12` makes the queue believe that 12% of memory is free. When you are done: `bin/ios-slim uninstall` with the same
-`IOS_SLIM_HOME` deletes the simulators you made.
+`IOS_SLIM_HOME` deletes the simulators you made. Use a separate clone: `uninstall` also removes the command and skill if installed from this one.

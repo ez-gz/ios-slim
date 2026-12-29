@@ -28,7 +28,7 @@ git clone https://github.com/ez-gz/ios-slim ~/ios-slim
 ~/ios-slim/bin/ios-slim doctor
 ```
 
-**If it isn't installed, write `~/ios-slim/bin/ios-slim` until step 8 wherever this guide says `ios-slim`.** The command comes with a skill that
+**Until `ios-slim` is on `PATH`, use the clone's `bin/ios-slim` by its full path, even after `--`.** The command comes with a skill that
 sends the agents of every project on this Mac to ios-slim, so it is installed only once you know that it is worth it. Until then `doctor` says that
 the skill is missing: that's fine.
 
@@ -55,7 +55,7 @@ the Xcode project or workspace:
 ios-slim test Target/Class
 ```
 
-This run compiles the app, makes a simulator and checks a library. Ignore its time.
+The first run compiles the app, makes a simulator if needed and checks a library. Ignore its time.
 
 - **`RESULT: passed`:** go on.
 - **`RESULT: not run (...)`:** usually a setting is missing. The message says which, and in which file: see [the settings file](#the-settings-file).
@@ -95,8 +95,8 @@ smaller: a busy Mac only makes a run slower. A difference of less than a tenth i
 `ios-slim test` without a name uses several simulators at once. Look in the UI tests and their launch arguments for a server's address, a fixed
 port or a test account. If they all share one, add `"lanes": 1`, or tests will fail at random.
 
-That limits each run, not the Mac. If two checkouts may test at the same time, let them take turns:
-`ios-slim turn my-backend -- ios-slim test`. A project that can start one backend for each simulator
+That limits each run, not the Mac. If two checkouts may test at the same time, use the same turn in both from now on:
+`ios-slim turn my-backend -- ios-slim test`. Put test options at the end. A project that can start one backend for each simulator
 [does that instead](fast-tests.md#test-data-and-a-backend-for-each-simulator) and gets the full speed.
 
 ## 7. Run everything
@@ -106,8 +106,8 @@ ios-slim test
 ios-slim test --failed --without all,slim
 ```
 
-The second only if something failed. What fails there too is not ios-slim's doing. What passes there has one of these causes, as a rule.
-Ask before you change a test:
+Run the second only if the first says `only those again:`. What fails there too is not ios-slim's doing. What passes there has one of these causes,
+as a rule. Ask before you change a test:
 
 - **It reads `.exists`, `.label` or `.count` right after a wait or a tap.** Those return sooner now, before the rest of the screen is there. Keep
   ios-slim's parts and the animations setting as they are, and wait for each element:
@@ -116,12 +116,12 @@ Ask before you change a test:
 - **It passes with `--animations on`:** it is about an animation. **With `--lanes 1`:** [tests share something](#6-one-backend-for-all-tests).
   **With `--without slim`:** it needs [a service that is off](troubleshooting.md#a-test-fails).
 
-For anything else see [A test fails](troubleshooting.md#a-test-fails). After a fix run `ios-slim test --failed`. A run is stopped after 35 minutes. If
-the suite takes longer, raise `"timeout"`, in seconds.
+For anything else see [A test fails](troubleshooting.md#a-test-fails). After a fix run `ios-slim test --failed`. The 35 minutes for tests start
+when the run gets its first simulator. If the suite takes longer, raise `"timeout"`, in seconds.
 
 ## 8. Keep it
 
-Only if it is worth it. Otherwise go to [When to stop](#when-to-stop).
+Only if it is worth it. Otherwise go to [When to stop](#when-to-stop). Use the clone you tried, if it isn't at `~/ios-slim`.
 
 ```sh
 ~/ios-slim/bin/ios-slim install
@@ -146,15 +146,15 @@ Fill this in, with the numbers you saw and nothing rounded in ios-slim's favor:
 
 | | s of tests | s in all | Passed, failed |
 |---|---|---|---|
-| `Target/Class`, speedups off (`--without all`) | | | |
-| with ios-slim, nothing else set | | | |
+| `Target/Class`, no libraries (`--without all`) | | | |
+| with ios-slim, animations on | | | |
 | … and animations off | | | |
 | Everything, on N simulators | | | |
 
 Then say:
 
 - whether you would keep it, and why;
-- what you had to fix before the project built, since every row includes it;
+- what you had to fix before the project built. The summary's times don't include the build or the wait for a simulator;
 - each test that failed, and whether it also fails with `--without all,slim`;
 - every file you added or changed (`git status --short`), and that nothing is committed;
 - if `ios-slim` isn't on `PATH` yet: ask whether you may add the line from step 8 to `~/.zshenv`. Without it the next agent won't find the command;
@@ -172,10 +172,10 @@ nothing in a release build. Somebody also has to write and maintain the reset: i
 in the keychain. What it forgets leaks into the next test. An app with much global state is a poor fit.
 
 After a yes, follow [Start over instead of launching](fast-tests.md#start-over-instead-of-launching-the-app). Then run everything three times:
-`ios-slim test`, `ios-slim test --backwards`, and `ios-slim test --without session`. All three should pass, and the first two say how many tests
-[started over](troubleshooting.md#the-app-is-launched-for-each-test-though-you-use-slimreset). What passes only in the last one points to
-something the reset forgets, or to [a race in the app](troubleshooting.md#a-test-fails). What fails only in the second needs what the test before it
-left behind. If animations were a tie in step 5, compare them again: they count for more now.
+`ios-slim test`, `ios-slim test --backwards`, and `ios-slim test --without session`. All three should pass. In the first two, check how many tests
+[started over, or why there's no count](troubleshooting.md#the-app-is-launched-for-each-test-though-you-use-slimreset). A pass only in the last
+points to something the reset forgets, or to [a race in the app](troubleshooting.md#a-test-fails). A failure only in the second suggests a test
+needs what another left behind. If animations were a tie in step 5, compare them again: they count for more now.
 
 ## The settings file
 
@@ -231,7 +231,7 @@ Say that ios-slim isn't worth it here, with the reason and the numbers you have,
 - the project needs code coverage, the `.xcresult` or a real device from these runs;
 - `ios-slim doctor` can't get to exit 0, or the Mac has an Intel processor.
 
-If only one person or agent tests on this Mac, mention `xcodebuild -parallel-testing-enabled YES` too. It needs no install. With the demo's
+If only one person or agent tests on this Mac, mention `xcodebuild test -parallel-testing-enabled YES` too. It needs no install. With the demo's
 14 tests [it took 164 s on two simulators](evidence.md#against-plain-xcode). ios-slim took 113 s on one with nothing changed, and 23 s on two with
 animations off and an app that resets itself. In a suite of half an hour Xcode's way does better than that.
 

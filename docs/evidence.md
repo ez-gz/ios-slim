@@ -215,7 +215,8 @@ long as on two.
 is 6% less, but of all four runs with six on that day three had a failure by chance, and of four with five none. The limit was the CPU, 88% busy with
 five and 95% with six. Memory wasn't: 39% was free at the lowest.
 
-So on 8 fast cores four is the safe default, and `{"lanes": 5}` in `~/.cache/ios-slim/config.json` is worth a try if nobody works on the Mac meanwhile.
+So on 8 fast cores four is the safe default, and `{"lanes": 5}` in `~/.cache/ios-slim/config.json` is worth a try if nobody works on the Mac
+meanwhile.
 
 ## Checks that count
 

@@ -61,8 +61,8 @@ ios-slim run -- ./my-tests.sh            # lends any other tool a simulator, its
 ios-slim                                 # who has which simulator, and who waits
 ```
 
-It runs XCTest, XCUITest and Swift Testing; only XCUITests get faster. When a test fails, your agent sees this, and the text file lists what was on
-the screen:
+It runs XCTest, XCUITest and Swift Testing; only XCUITests get faster. When a UI test fails, your agent sees this, and the
+text file lists what was on the screen:
 
 ```
 FAILED DemoUITests/BrowseUITests/testBooksLoad (0.3 s)
@@ -92,7 +92,7 @@ and a tap that the app says was lost is made again. The report names both.
 
 | You have | Use |
 |---|---|
-| One long suite, one person, enough memory | `xcodebuild -parallel-testing-enabled YES`: nothing to install, try it first |
+| One long suite, one person, enough memory | `xcodebuild test -parallel-testing-enabled YES`: nothing to install, try it first |
 | Agents that only need a simulator each, or several Macs, or Android | [Simlock](https://github.com/callstackincubator/simlock) |
 | Too little memory, and your own way of running tests | [simslim](https://github.com/MobAI-App/simslim) |
 | One suite over several Macs you own | [Marathon](https://github.com/MarathonLabs/marathon) or [Mendoza](https://github.com/Subito-it/Mendoza) |
@@ -103,9 +103,11 @@ and a tap that the app says was lost is made again. The report names both.
 - **Loads two libraries** into the app and the test runner while tests run. They replace private methods of XCTest and UIKit, a few of other Apple
   frameworks, and four functions of the Swift runtime and the system's loader, so a new Xcode can break a part. That part is then left out and named.
   What you build and ship doesn't contain them.
-- **Makes simulators** called `ios-slim 1`, `ios-slim 2` and so on, and leaves yours alone. They shut down half an hour after the last run.
+- **Makes simulators** called `ios-slim 1`, `ios-slim 2` and so on. It knows them by their names and leaves all
+  others alone. They shut down half an hour after the last run.
 - **Tells your agents,** in every project on this Mac, so that they share the simulators. `install` copies a
-  [skill](skills/ios-simulator-tests/SKILL.md) to `~/.agents/skills` and `~/.claude/skills`, and links the command into `~/.local/bin`.
+  [skill](skills/ios-simulator-tests/SKILL.md) to `~/.agents/skills` and, if `~/.claude` exists, `~/.claude/skills`. It links the command into
+  `~/.local/bin`.
 - **Writes** to `.ios-slim/` in your project (ignored by git), `~/.cache/ios-slim` and `/tmp`.
 - **Keeps the Mac awake** while tests run, and stops a test run if memory gets very short or the screen stops answering.
 

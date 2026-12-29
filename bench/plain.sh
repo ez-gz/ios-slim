@@ -24,7 +24,7 @@ for runtime, some in json.load(sys.stdin)["devices"].items():
     for one in some:
         if one["udid"] == sys.argv[1]: print(one["deviceTypeIdentifier"], runtime)' "$id")
 plain=$(xcrun simctl create "plain Xcode" "$type" "$runtime") || exit 1
-trap 'xcrun simctl shutdown "$plain" 2>/dev/null; xcrun simctl delete "$plain"; rm -f .ios-slim.json' EXIT
+trap 'xcrun simctl shutdown "$plain" 2>/dev/null; xcrun simctl delete "$plain"; [ "$scheme" = Demo ] || rm -f .ios-slim.json' EXIT
 [ "$scheme" = Demo ] || echo "{\"scheme\": \"$scheme\"}" > .ios-slim.json
 
 one() {   # its kind, and the round

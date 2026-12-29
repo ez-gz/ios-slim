@@ -7,8 +7,8 @@ lines](#problem-lines) · [Stalls](#stalls) · [Is it ios-slim?](#is-it-ios-slim
 or iOS](#a-new-xcode-or-ios) · [Tried and not tried](#tried-and-not-tried) · [CI](#ci) · [Removing it](#removing-it)
 
 ```
-ios-slim         who has which simulator, who waits, and why no more open
-ios-slim doctor  what is missing, how busy the Mac is, and which runs were stopped to protect it (exit 0: go ahead)
+ios-slim         # who has which simulator, who waits, and why no more open
+ios-slim doctor  # what is missing, how busy the Mac is, and which runs were stopped to protect it (exit 0: go ahead)
 ```
 
 Each run prints its folder, `.ios-slim/runs/<run>`. The last ten are kept. N is the simulator's number, not always 1:
@@ -45,7 +45,7 @@ A build's output is in `.ios-slim/build.log`, that of `"prepare"` in `.ios-slim/
   ends with `checking the speed library with` (about 40 s). Run it in the background, and don't judge the speed by it.
 - **A Swift package without an Xcode project:** `ios-slim run -- sh -c 'xcodebuild test -scheme MyPkg -destination "id=$SIM_UDID"'`. Keep the single
   quotes.
-- **Flutter, Maestro, Detox:** `ios-slim run -- sh -c 'flutter test integration_test -d "$SIM_UDID"'`. `ios-slim test` runs Xcode's tests only.
+- **Flutter:** `ios-slim run -- sh -c 'flutter test integration_test -d "$SIM_UDID"'`. For Maestro or Detox put its own command inside the quotes.
 
 ## Waiting
 
@@ -85,7 +85,7 @@ ios-slim?](#is-it-ios-slim).
 **The log's last summary says 0 failures, but `RESULT: failed`:** believe `RESULT`. After a crash XCTest starts again, and that summary is only about
 what came after. Crash reports are in `~/Library/Logs/DiagnosticReports`.
 
-**It fails only sometimes, or only in a whole run.** Run its class alone, then with `--lanes 1`, `--backwards` and `--repeat 15`:
+**It fails only sometimes, or only in a whole run.** Run its class alone. Try `--lanes 1`, `--backwards` and `--repeat 15` in separate runs:
 
 | What you see | Why |
 |---|---|
@@ -101,13 +101,13 @@ The failure's text file begins with the last taps. In `lane-N.log`:
 
 - **`lost tap, made again`:** the app said that nothing happened, and ios-slim tapped again. The report lists it under `taps the app lost:`. Always
   the same button? The app rebuilds it while it is tapped.
-- **`lost tap, gone since`:** the same, but the button had gone, so there was no second tap.
+- **`lost tap, gone since`:** the button had gone or couldn't be hit, so there was no second tap.
 - **`a button stayed covered for 3 s`:** something is in front of it. Look at the picture.
 - **`a tap failed:`:** XCTest refused it after the test had gone on. `--without taps` makes the test fail on the line of the tap.
 
 ### The app is launched for each test though you use `SlimReset`
 
-The report says `started over instead of launching: 13 of 14 UI tests`. The first on each simulator is always launched. So is an app that crashed, and
+For example, `started over instead of launching: 12 of 13 UI tests`. The first on each simulator is always launched. So is an app that crashed, and
 whatever a test launches a second time or after `app.terminate()`.
 
 | It says | Why |
@@ -164,18 +164,18 @@ animations on, and still the test is wrong. Otherwise leave out one part at a ti
 | `--without` | What it turns off |
 |---|---|
 | `waits` | Looking when the screen has changed instead of once a second, `exists` by the first match, idle without waiting for animations |
-| `taps` | Waiting until a button is still and uncovered, going on at once after a tap, tapping again if it was lost, and all of `waits` |
-| `scroll` | Long swiped lists jumping to their end |
+| `taps` | Waiting for a still, uncovered, enabled button or a late label, ending taps early, repeating lost taps, and all of `waits` |
+| `scroll` | Moving a swiped list near where it would stop |
 | `session` | Starting the app over instead of launching it |
-| `speed` | Faster answers from the Swift runtime, no typing statistics, no accessibility in the test runner |
+| `speed` | Faster Swift lookups, screen reads and library searches, no typing statistics, no accessibility in the test runner |
 | `slim` | Turning off iOS services (restarts the simulator if they were off) |
-| none, but `--animations on` | `"animations": "off"`, if the project has it: screens are there at once, and taps don't wait for them to slide |
+| none, but `--animations on` | Overrides `"animations": "off"`: UIKit can animate again and XCTest waits for animations |
 
 **`--without all` still uses a slim simulator.** `--without all,slim` doesn't, and is as close to Xcode as ios-slim gets. If it fails there too, run
 `xcodebuild test` on a simulator of your own before you say whose fault it is.
 
 **It works only `--without slim`:** the app needs a service that is off. Find its group with `ios-slim slim --list` and set `{"keep": ["search"]}`,
-say. All projects on the Mac then keep it. `ios-slim run` doesn't look into your app, so name what it needs in `"keep"` there.
+say, in `.ios-slim.json`. All projects on the Mac then keep it. `ios-slim run` doesn't look into your app, so name what it needs in `"keep"` there.
 
 ## The Mac protects itself
 
@@ -220,8 +220,9 @@ then one class with and without `--without all`, and report what differs.
 
 Use an account with a writable home directory. Without a login session, check that `xcrun simctl list` works as that account first.
 
-Set `{"off": 0}` in `~/.cache/ios-slim/config.json`. Keep that folder between jobs if you can. Otherwise add `--without speed`: the speed library is
-used only from the second run on, and the first one pays for its check. Upload `junit.xml`. On a small machine that is always busy, add `"idle": 0`
+Set `{"off": 0}` in `~/.cache/ios-slim/config.json` to disable the shutdown timer. Keep that folder between jobs if you can.
+Otherwise add `--without speed`: the speed library is used only from the second run on, and the first one pays for its check.
+Upload `junit.xml`. On a small machine that is always busy, add `"idle": 0`
 and `"free": 0`, or it may wait two minutes for its simulator. `.github/workflows/test.yml` is how ios-slim tests itself.
 
 ## Removing it
