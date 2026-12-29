@@ -99,9 +99,9 @@ simctl = functools.partial(queue.simctl, timeout=600, check=False)
 
 def device(udid):
     for devices in json.loads(simctl("list", "devices", "-j", check=True).stdout)["devices"].values():
-        for device in devices:
-            if device["udid"] == udid:
-                return device
+        for one in devices:
+            if one["udid"] == udid:
+                return one
     raise SystemExit(f"ios-slim: no simulator {udid}")
 
 

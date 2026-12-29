@@ -28,6 +28,7 @@ class Lane:
                 self.history.cut()
                 if why == "unshared":   # the first lane runs everything. What failed here already did fail
                     self.history.state = {t: "failed" for t, s in self.history.state.items() if s == "failed" or self.history.errors.get(t)}
+                    self.history.rounds = {t: r for t, r in self.history.rounds.items() if t in self.history.state}
                 if why == "crashed":
                     self.results.problems.append(f"the test runner crashed three times, last in {detail}")
                 if why not in ("idle", "silent"):
@@ -163,8 +164,8 @@ class Lane:
 
 
 def file_name(test):
-    """Letters of every alphabet stay, or two tests may get one file. The same in inject/runner/Suites.swift."""
-    return re.sub(r"[^A-Za-z0-9\u0080-\U0010FFFF]+", "_", test)
+    """All that a test's name can have stays, or two tests may get one file: "Target.Class.test_A". The same in inject/runner/Suites.swift."""
+    return re.sub(r"[^A-Za-z0-9_\u0080-\U0010FFFF]+", ".", test).strip(".")
 
 
 def boot(udid, settings, say):

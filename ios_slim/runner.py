@@ -44,7 +44,8 @@ class Run:
             return 1
         if self.plan.args.lanes:
             return self.plan.args.lanes
-        most, known = self.plan.settings["lanes"] or 99, self.classes().union(self.order)   # `order` may be the one class that somebody ran before
+        most = self.plan.settings["lanes"] or 99
+        known = self.classes().union(self.order)   # `order` may be the one class that somebody ran before
         if not self.order and any("/" not in item for item in self.plan.ui):
             return most   # never run here: whatever there is
         single = all(item.count("/") == 2 for item in self.plan.ui)
@@ -62,12 +63,11 @@ class Run:
             return None
         taken, count = set(config.list_dir(self.plan.class_dir + "/taken")), 0
         for name in told:
-            try:
+            waiting = int(name not in taken)   # if there is no list: tests aren't shared, or nobody has come to the class
+            with contextlib.suppress(OSError):
                 with open(f"{self.plan.class_dir}/tests/{name}") as f:
                     waiting = sum(f"{name} {test}" not in taken for test in f.read().splitlines())
-            except OSError:
-                waiting = None if name not in taken else 0
-            count += waiting != 0 if name not in taken else waiting >= 4
+            count += waiting >= (4 if name in taken else 1)
         return count
 
     def no_more_lanes(self):
@@ -79,7 +79,7 @@ class Run:
     def execute(self):
         what = " ".join(self.plan.args.tests) or "all tests"
         self.job = queue.join(os.getpid(), 1, what, tag=config.project_key(self.results.root), yield_dir=self.plan.class_dir)
-        code, busy, shared_before = 1, [], False
+        futures, shared_before = [], False
         with contextlib.suppress(OSError):
             with open(self.results.work + "/shares") as f:
                 shared_before = bool(self.plan.lib) and f.read() == self.plan.lib
@@ -88,14 +88,14 @@ class Run:
         try:
             pool = concurrent.futures.ThreadPoolExecutor(16)
             try:
-                self.schedule(pool, busy, shared_before)
+                self.schedule(pool, futures, shared_before)
                 queue.enough(self.job)
-                for future in busy:
+                for future in futures:
                     future.result()
             except BaseException as error:
                 self.stop.set()
                 self.stop_children()
-                concurrent.futures.wait(busy, 5)   # not longer: a simulator that is booting can't be called off
+                concurrent.futures.wait(futures, 5)   # not longer: a simulator that is booting can't be called off
                 if self.results.logs:
                     self.results.say("until then: " + self.results.so_far())
                 if self.guard and self.guard.poll() == 0:   # else it lasts as long as we do
@@ -120,23 +120,23 @@ class Run:
             self.stop_children()
             if self.guard:
                 self.guard.kill()
-            queue.done(self.job, code, say=self.results.say)
+            queue.done(self.job, say=self.results.say)
         return code
 
     def stop_children(self):
         for process in list(self.children):
             process.terminate()
 
-    def schedule(self, pool, busy, shared_before):
+    def schedule(self, pool, futures, shared_before):
         # No second simulator before the first has shown that the library is in its test runner, unless an earlier run has:
         # without it each would run every test.
         shares = lambda: shared_before or any(log.loaded for log in self.results.logs)
         while not self.no_more_lanes():
             known_classes = self.classes()
-            if busy and shares():
+            if futures and shares():
                 queue.want(self.job, self.lanes_needed())
             granted = queue.wait(self.job, stop=self.no_more_lanes, say=self.results.say)
-            if not granted and (known_classes or all(future.done() for future in busy)):
+            if not granted and (known_classes or all(future.done() for future in futures)):
                 break
             if not granted:   # enough for the classes in `order`. The unit tests come first, and then the runner says if there are more
                 time.sleep(0.3)
@@ -150,10 +150,10 @@ class Run:
                 threading.Thread(target=self.results.pulse, daemon=True).start()
             self.lanes_used += 1
             before = len(self.results.logs)
-            takes_unit, self.unit_given = not self.unit_given, True
-            busy.append(pool.submit(self.run_lane, self.lanes_used, *granted, takes_unit))
+            first, self.unit_given = not self.unit_given, True
+            futures.append(pool.submit(self.run_lane, self.lanes_used, *granted, first))
             # Not two app installs and first launches at once.
-            while not busy[-1].done() and not self.stop.is_set() and not (shares() and any(log.state for log in self.results.logs[before:])):
+            while not futures[-1].done() and not self.stop.is_set() and not (shares() and any(log.state for log in self.results.logs[before:])):
                 time.sleep(0.5)
 
     def run_lane(self, worker, number, udid, first):
@@ -315,8 +315,8 @@ def test(arguments):
         return 0, "built (no test was run)"
     for app in {t.get("UITargetAppPath") or t.get("TestHostPath", "") for t in found}:
         settings["keep"] = sorted(set(settings["keep"]) | set(slim.needs(app.replace("__TESTROOT__", os.path.dirname(path)))))
-    old = sorted(n for n in config.list_dir(work + "/runs") if re.fullmatch(r"\d{8}-\d{6}-\d+", n))
-    for name in old[:-9]:
+    runs = sorted(n for n in config.list_dir(work + "/runs") if re.fullmatch(r"\d{8}-\d{6}-\d+", n))
+    for name in runs[:-9]:
         shutil.rmtree(os.path.join(work, "runs", name), ignore_errors=True)
     folder = f"{work}/runs/{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
     os.makedirs(folder)

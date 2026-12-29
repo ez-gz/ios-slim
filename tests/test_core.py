@@ -92,6 +92,18 @@ class Scheduling(unittest.TestCase):
         self.assertEqual(self.schedule(4), [(next_job, free)])
         self.assertFalse(self.yielding())
 
+    def test_as_many_are_asked_for_as_still_wait(self):
+        self.fill()
+        first, second = core.join(self.s, 1, "other"), core.join(self.s, 1, "third")
+        self.schedule(1)
+        self.assertEqual(len(self.yielding()), 2)
+        core.leave(self.s, 2, first)
+        self.schedule(2)
+        self.assertEqual(len(self.yielding()), 1)
+        core.leave(self.s, 3, second)
+        self.schedule(3)
+        self.assertFalse(self.yielding())
+
     def test_cap_drops_one_at_a_time_never_the_last_lane(self):
         job = self.fill()
         for now in (1, 2, 3):

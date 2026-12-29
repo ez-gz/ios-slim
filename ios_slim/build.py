@@ -116,9 +116,9 @@ def for_testing(root, settings, work, say):
                 raise SystemExit(f"`{settings['prepare']}` failed. All of it: {os.path.relpath(log.name)}")
         names = files(root, settings["ignore"])
     which = config.find_xcode(root, settings)   # in a new checkout `prepare` has only just made it
-    now = fingerprint(root, names, which, settings["scheme"], settings["plan"], settings["prepare"],
-                      settings["build"], settings["compileCache"], xcode_version())
-    if last.get("fingerprint") == now and os.path.exists(last.get("xctestrun", "")):
+    current = fingerprint(root, names, which, settings["scheme"], settings["plan"], settings["prepare"],
+                          settings["build"], settings["compileCache"], xcode_version())
+    if last.get("fingerprint") == current and os.path.exists(last.get("xctestrun", "")):
         return last["xctestrun"]
     look_for_runtime()
     command = build_command(root, derived, which, settings, say)
@@ -146,7 +146,7 @@ def for_testing(root, settings, work, say):
         raise BuildFailed(f"(build, {time.time() - start:.0f} s). All of it: {os.path.relpath(work)}/build.log")
     path = select_plan(root, settings, which, made)
     with open(stamp, "w") as f:
-        json.dump({"names": names, "makes": makes, "project": which[1], "fingerprint": now, "xctestrun": path}, f)
+        json.dump({"names": names, "makes": makes, "project": which[1], "fingerprint": current, "xctestrun": path}, f)
     say(f"build: {time.time() - start:.0f} s")
     return path
 
@@ -192,7 +192,7 @@ def speed_check_result(lib, udid):
     """The speed library answers a question of the Swift runtime's in its place. It is used only with an iOS where it has
     been seen to give the runtime's own answers (inject/speed/check.swift): True. False: it gave others. None: a new one,
     which is checked at the first run's end, after the report, so that a caller who doesn't wait for it loses nothing."""
-    with contextlib.suppress(OSError, ValueError, TypeError):
+    with contextlib.suppress(OSError, ValueError, TypeError):   # TypeError: no library, as in a stock run
         with open(lib + "/checked.json") as f:
             return json.load(f).get(runtime(udid))
 

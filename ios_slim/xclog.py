@@ -29,7 +29,7 @@ class Log:
         self.state, self.seconds, self.errors, self.evidence = {}, {}, {}, {}
         self.crashed, self.classes, self.costs = [], {}, {}   # classes: how many tests each has
         self.target = None    # the bundle whose tests are running: an Objective-C test's own line doesn't name it
-        self.lost = []        # taps the app says did nothing: (test, what the library did about it)
+        self.lost_taps = []   # the app says they did nothing: (test, what the library did about it)
         self.started_over = self.not_over = 0   # tests for which the app did so instead of being launched, or tried to
         self.gave_way = self.unshared = self.unordered = False
         self.loaded = False   # ios-slim's library is in the test runner, and has said by now if it can't share classes
@@ -67,32 +67,28 @@ class Log:
     def exact(self, nodes):
         """Swift Testing's lines name a test but not where it is, and nobody says that a test asked for doesn't exist. Xcode's result
         bundle (`xcresulttool get test-results tests`) knows, and has each round of --repeat. XCTest's own lines are enough."""
-        found = {}
+        states = {"Passed": "passed", "Expected Failure": "passed", "Skipped": "skipped"}   # anything else is a failure
+        groups = {}
         for full, case in cases(nodes):
             if full.removesuffix("()") not in self.state:
-                found.setdefault(plain(case["name"]), []).append((full, case))
-        for word, same in found.items():
-            said, lines = self.state.pop(word, None), self.errors.pop(word, [])
-            seconds, _ = self.seconds.pop(word, 0), self.rounds.pop(word, None)
-            for full, case in same:
+                groups.setdefault(plain(case["name"]), []).append((full, case))
+        for short, group in groups.items():
+            said, lines = self.state.pop(short, None), self.errors.pop(short, [])
+            seconds, _ = self.seconds.pop(short, 0), self.rounds.pop(short, None)
+            alone = len(group) == 1
+            # The log saw one fail or crash, and none of these did: a later run passed them all. Nobody says which it was, so all fail.
+            all_fail = said in ("failed", "started") and not any(
+                self.state.get(full) == "failed" or case.get("result") not in states for full, case in group)
+            for full, case in group:
+                failed = all_fail or self.state.get(full) == "failed"   # whatever a later run says
+                state = self.state[full] = "failed" if failed else states.get(case.get("result"), "failed")
+                self.seconds[full] = seconds if alone else case.get("durationInSeconds", 0)
                 below = list(under(case))
-                state = {"Passed": "passed", "Expected Failure": "passed", "Skipped": "skipped"}.get(case.get("result"), "failed")
-                if self.state.get(full) == "failed" or len(same) == 1 and said in ("failed", "started"):   # neither may hide the other's
-                    state = "failed"
-                self.state[full] = state
-                self.seconds[full] = seconds if len(same) == 1 else case.get("durationInSeconds", 0)
                 if state == "failed":
-                    self.errors[full] = lines if len(same) == 1 and lines else [n["name"] for n in below if n.get("nodeType") == "Failure Message"]
-                rounds = {}   # with arguments, each of them has its rounds
-                for n in below:
-                    if n.get("nodeType") == "Repetition":
-                        rounds[n["name"]] = rounds.get(n["name"], False) or n.get("result") == "Failed"
-                self.rounds[full] = [sum(rounds.values()), len(rounds)] if rounds else [int(state == "failed"), 1]
-            # A later run may pass both tests without saying which one crashed earlier.
-            if said in ("failed", "started") and not any(self.state[full] == "failed" for full, _ in same):
-                for full, _ in same:
-                    self.state[full], self.errors[full] = "failed", lines
-                    self.rounds[full][0] = 1
+                    self.errors[full] = lines if lines and (alone or all_fail) else [n["name"] for n in below if n.get("nodeType") == "Failure Message"]
+                rounds = [n for n in below if n.get("nodeType") == "Repetition"]   # with arguments, each of them has its rounds
+                failures = len({n["name"] for n in rounds if n.get("result") == "Failed"})
+                self.rounds[full] = [max(failures, int(state == "failed")), len({n["name"] for n in rounds}) or 1]
 
     def line(self, line):
         line = line.lstrip("\u200b")   # Swift Testing begins some of its lines with it
@@ -177,7 +173,7 @@ class Log:
         elif line == "ios-slim: loaded into the test runner":
             self.loaded = True
         elif line.startswith("ios-slim: lost tap, "):
-            self.lost.append((self.test or "?", line.partition(", ")[2]))
+            self.lost_taps.append((self.test or "?", line.partition(", ")[2]))
         elif line == "ios-slim: the app started over":
             self.started_over += 1
         elif line.startswith("ios-slim: the app didn't start over"):
@@ -223,7 +219,7 @@ def plain(name):
     return name.strip('"').replace("/", "\u2215")
 
 
-def why_stop(log, quiet, bundles, stall, silence, swift=0):
+def why_stop(log, quiet, bundles, idle_after, silence, swift=0):
     """(why to stop waiting for this xcodebuild, a detail) or None. `quiet`: seconds since it last printed anything.
     `bundles`: how many have to end. `swift`: how many of them have Swift Testing's tests, which begin after XCTest's part has
     ended. A bundle without any may say so too, "0 tests". xcodebuild's last line alone isn't enough: a test can print it."""
@@ -233,7 +229,7 @@ def why_stop(log, quiet, bundles, stall, silence, swift=0):
     if len(log.crashed) >= 3:   # one that crashes in every test would be restarted once for each, ~18 s a time
         return "crashed", log.crashed[-1]
     # The slowest healthy "wait to idle" in 2,489 was 1.8 s. A test logs a line at least every 0.3 s.
-    if quiet >= stall and IDLE.search(log.last):
+    if quiet >= idle_after and IDLE.search(log.last):
         return "idle", f"the app never went idle for {int(quiet)} s"
     if quiet >= silence and log.running():
         return "silent", f"the test runner said nothing for {int(quiet)} s"
@@ -251,12 +247,12 @@ def build_errors(text):
 
 
 def merged_state(logs):
-    """Every test's, over all lanes: one that failed anywhere has failed."""
-    merged = {}
-    for log in list(logs):
+    """Every test's, over all lanes: the worst anywhere, so their order doesn't matter. What ios-slim cut off itself and runs again
+    isn't in a lane's log any more (Lane.tests)."""
+    worst, merged = ("skipped", "passed", "started", "failed"), {}
+    for log in list(logs):   # copies: the lanes are still writing
         for name, s in list(log.state.items()):
-            if merged.get(name) != "failed":
-                merged[name] = s
+            merged[name] = max(s, merged.get(name, s), key=worst.index)
     return merged
 
 

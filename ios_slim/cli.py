@@ -22,20 +22,20 @@ def say(text):
 
 
 def run(command):
-    _, c = config.project()
+    _, settings = config.project()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
-    job, code = queue.join(os.getpid(), 1, " ".join(command)[:60]), 1
+    job = queue.join(os.getpid(), 1, " ".join(command)[:60])
     try:
         n, udid = queue.wait(job, say=say)
         try:
-            lane.boot(udid, c, say)
+            lane.boot(udid, settings, say)
         except BaseException:
             queue.give(job, n, broken=True)
             raise
         queue.ready(job, n)
         code, _ = child.run(command, env={**os.environ, "SIM_UDID": udid, "IOS_SLIM_LANE": n})
     finally:
-        queue.done(job, code, say=say)
+        queue.done(job, say=say)
     return code
 
 

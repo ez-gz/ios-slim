@@ -86,8 +86,8 @@ def locked(uninstall=False):
             return
         room, c = state.get("room") or {}, config.mac()
         late = not core.busy(state) and any(now - max(j["joined"], state.get("ended", 0)) > PATIENCE for j in state["jobs"].values())
-        core.schedule(state, now, now - room.get("at", 0) < ROOM_FOR and (room["ok"] or late and room.get("healthy", False)),
-                      [str(n + 1) for n in range(c["lanes"])], cap(c)[0])
+        has_room = now - room.get("at", 0) < ROOM_FOR and (room["ok"] or late and room.get("healthy", False))
+        core.schedule(state, now, has_room, [str(n + 1) for n in range(c["lanes"])], cap(c)[0])
         tell_yields(state)
         after = json.dumps(state, indent=1)
         if after != before:
@@ -350,7 +350,7 @@ def take_turn(name, say=None):
     return lock
 
 
-def done(job_id, code, say=None):
+def done(job_id, say=None):
     """Ends the job. A session that had most of the simulators lately while another waited is told so, in its own output."""
     with locked() as (state, now):
         job = state["jobs"].get(job_id)

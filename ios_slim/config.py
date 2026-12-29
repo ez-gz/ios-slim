@@ -34,8 +34,9 @@ PROJECT = {
     "keep": [],             # services or groups of them to leave on (`ios-slim slim --list`)
     "animations": "on",     # "off": UIKit's animations are off in the app under test
     "without": [],          # waits, taps, scroll, session, speed, slim; all leaves out the libraries
-    # Seconds: a UI test without a word (its app gets two thirds of it to go idle; raise it on a slow Mac), one test, the run
-    "silence": 30, "allowance": 180, "timeout": 2100,
+    "silence": 30,          # seconds without a word until a UI test is stuck, two thirds of it if its app isn't idle; raise it on a slow Mac
+    "allowance": 180,       # seconds a test may take that doesn't set its own `executionTimeAllowance`
+    "timeout": 2100,        # seconds all the tests may take
     # rarely needed
     "share": "classes",     # "tests": a simulator with no class left helps with one still going, from its last test
     "request": None,        # a command that answers what a test asks of the Mac (kit/SlimHost.swift)
@@ -112,7 +113,9 @@ def _check(path, key, value, default):
     if fine and key == "name":
         fine, words[str] = value.startswith("ios-slim"), 'a name starting with "ios-slim"'
     if fine and key == "lane":
-        fine, words[dict] = set(value) <= {"up", "down", "idle"}, 'an object with "up", "down" and "idle"'
+        kinds = {"up": str, "down": str, "idle": int}
+        fine = all(type(v) is kinds.get(k) for k, v in value.items()) and value.get("idle", 0) >= 0
+        words[dict] = 'an object with "up" and "down", which are commands, and "idle", a number of seconds'
     if fine and key == "animations":
         fine, words[str] = value in ("on", "off"), '"on" or "off"'
     if fine and key == "share":
@@ -201,11 +204,11 @@ def schemes(root, which):
 
 def find_xcode(root, c):
     """Fills in the project and the scheme when there is only one it can be."""
-    settings = os.path.join(root, FILE)
-    action = "Add to" if os.path.exists(settings) else "Write"
+    file = os.path.join(root, FILE)
+    action = "Add to" if os.path.exists(file) else "Write"
 
     def suggest(key, value="ONE OF THESE"):
-        return f"{action} {settings}: " + json.dumps({key: value})
+        return f"{action} {file}: " + json.dumps({key: value})
 
     if not c["project"] and not c["workspace"]:
         found = []

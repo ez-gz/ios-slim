@@ -51,14 +51,16 @@ def has_swift_testing(target, folder):
         return False
 
 
-def prepare(run, lib, settings, own, app_env):
+def prepare(run, lib, settings, own, given):
     """Changes the run's settings in place. Every UI test target and its app load our library, and Xcode stops doing what
     nobody looks at: streaming the app's system log to itself (60% of a core), and filming the screen."""
-    stock = "all" in settings["without"]   # then the only change is what the project's own `lane.up` says
+    stock = "all" in settings["without"]   # then the only change is what the project's own `lane.up` has given
+    if stock and not given:
+        return
     for _, target in targets(run):
-        runner, app, tests = (target.setdefault(k, {}) for k in ("EnvironmentVariables", "UITargetAppEnvironmentVariables", "TestingEnvironmentVariables"))
-        for env in (runner, app, tests):
-            env.update(app_env)
+        runner_env, app_env, testing_env = (target.setdefault(k, {}) for k in ("EnvironmentVariables", "UITargetAppEnvironmentVariables", "TestingEnvironmentVariables"))
+        for env in (runner_env, app_env, testing_env):
+            env.update(given)
             if not stock:
                 env.setdefault("OS_ACTIVITY_MODE", "disable")
         if stock:
@@ -66,10 +68,10 @@ def prepare(run, lib, settings, own, app_env):
         target.update(PreferredScreenCaptureFormat="screenshots", SystemAttachmentLifetime="keepNever")
         if not is_ui(target):
             continue
-        runner.update(own)
-        app.update({k: own[k] for k in ("IOS_SLIM_WITHOUT", "IOS_SLIM_ANIMATIONS")})
+        runner_env.update(own)
+        app_env.update({k: own[k] for k in ("IOS_SLIM_WITHOUT", "IOS_SLIM_ANIMATIONS")})
         if lib:
-            for env, name in ((app, "app"), (tests, "runner")):
+            for env, name in ((app_env, "app"), (testing_env, "runner")):
                 had = env.get("DYLD_INSERT_LIBRARIES")
                 env["DYLD_INSERT_LIBRARIES"] = f"{lib}/libios-slim-{name}.dylib" + (":" + had if had else "")
 
@@ -88,7 +90,8 @@ class Plan:
         products = {name: product(name, t) for name, t in every}
         self.target_names = {products[name]: name for name in products}   # everything in here has the products' names, `args` and `settings` from here on too
         every = [(products[name], t) for name, t in every]
-        args.tests, settings["skip"] = ([rename(products, item) for item in items] for items in (args.tests, settings["skip"]))
+        args.tests = [rename(products, item) for item in args.tests]
+        settings["skip"] = [rename(products, item) for item in settings["skip"]]
         known, self.configurations = dict(every), {name: sum(n == name for n, _ in every) for name, _ in every}
         self.ui, self.unit = [], []
         for item in args.tests or [name for name in known if name not in settings["skip"]]:

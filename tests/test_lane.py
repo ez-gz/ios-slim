@@ -81,7 +81,7 @@ class TestLane(Command):
     def test_the_picture_of_a_stall_is_named(self):
         self.tool("xcrun", """[ "$2" = io ] && : > "$5"; echo '{"devices":{}}'""")
         _, out = self.finish(self.launch("twice", "UI"), 1)
-        path = r"/\S+/failures/stall-UI_Alpha_testTwo\.png"
+        path = r"/\S+/failures/stall-UI\.Alpha\.testTwo\.png"
         self.assertRegex(out, rf"stalled: UI/Alpha/testTwo \(.*\); trying it once more\. Picture: {path}\n")
         self.assertRegex(out, rf"FAILED UI/Alpha/testTwo .*\n  stalled twice.*\n  on the screen then: {path}\n")
 
@@ -100,7 +100,8 @@ class Parts(Sandbox):
                 lane.boot("id", {"keep": [], "without": without}, print)
             self.assertEqual(boot.call_args[1]["slim"], slim)
 
-    def test_names_in_every_alphabet_have_files_of_their_own(self):
-        self.assertEqual([lane.file_name(f"UI/Größe/test{word}") for word in ("ログイン", "検索", "_a b")],
-                         ["UI_Größe_testログイン", "UI_Größe_test検索", "UI_Größe_test_a_b"])
-        self.assertIn(r'"[^A-Za-z0-9\\u0080-\\U0010FFFF]+"', (ROOT / "inject/runner/Suites.swift").read_text())
+    def test_each_test_has_files_of_its_own(self):
+        names = "UI/Größe/testログイン", "UI/Größe/test検索", "UI/A/test_A", "UI/A/test__A", "UI/A/test_A_", "UI/A_test/testA", "UI/A/test_testA"
+        self.assertEqual([lane.file_name(name) for name in names], [name.replace("/", ".") for name in names])
+        self.assertEqual(lane.file_name("-[UI.A test_A_]"), "UI.A.test_A_")   # as XCTest says it
+        self.assertIn(r'"[^A-Za-z0-9_\\u0080-\\U0010FFFF]+", with: "."', (ROOT / "inject/runner/Suites.swift").read_text())

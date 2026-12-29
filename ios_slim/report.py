@@ -65,7 +65,9 @@ class Results:
         gone = [t for t in self.retried if t not in state]
         if gone:
             self.problems.append("stalled, and never ran again: " + ", ".join(gone))
-        fewer = [f"{n} {rounds.get(n, (0, 0))[1]}" for n in totals.names("passed") if rounds.get(n, (0, 0))[1] < (plan.args.repeat or 0)]
+        # A test that is skipped from the start may have one round only: Swift Testing doesn't repeat it.
+        ran = {n: rounds.get(n, (0, 0))[1] for n, s in state.items() if s in ("passed", "skipped")}
+        fewer = [f"{n} {ran[n]}" for n in sorted(ran) if ran[n] < (plan.args.repeat or 0) and (state[n], ran[n]) != ("skipped", 1)]
         if fewer:
             self.problems.append(f"ran fewer than the {plan.args.repeat} rounds asked for: " + ", ".join(fewer))
         if plan.lib and not any(log.loaded for log in self.logs) and any(n.split("/")[0] in plan.ui_targets for n in state):
@@ -85,7 +87,7 @@ class Results:
         self.save_times(plan, seconds)
         wall, bad, folder = time.time() - self.start, failed + unfinished, os.path.relpath(self.folder)
         ok = not bad and not self.problems
-        lost = [tap for log in self.logs for tap in log.lost]
+        lost = [tap for log in self.logs for tap in log.lost_taps]
         # The files first: whoever stops us while we talk has them.
         with open(self.folder + "/result.json", "w") as f:
             json.dump({"ok": ok, "plan": plan.settings["plan"], "trial": plan.args.trial, "seconds": round(wall, 1), "waited": round(self.start - self.joined, 1),
@@ -202,9 +204,9 @@ class Results:
         return still
 
 
-def failed_file(work, plan):
+def failed_file(work, plan_name):
     """One for each test plan: the same test can pass in one and fail in another."""
-    return work + "/failed" + (f"-{plan.replace('/', '-')}" if plan else "")
+    return work + "/failed" + (f"-{plan_name.replace('/', '-')}" if plan_name else "")
 
 
 def read_failed(path):
@@ -215,11 +217,11 @@ def read_failed(path):
         return []
 
 
-def last_passed(work, plan):
+def last_passed(work, plan_name):
     """Whether the last run of this plan that came to its end did, trials aside."""
     for name in sorted(config.list_dir(work + "/runs"), reverse=True):
         with contextlib.suppress(OSError, ValueError):
             with open(f"{work}/runs/{name}/result.json") as f:
                 result = json.load(f)
-            if result.get("plan") == plan and not result.get("trial"):
+            if result.get("plan") == plan_name and not result.get("trial"):
                 return result["ok"]

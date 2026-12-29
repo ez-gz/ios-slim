@@ -176,6 +176,19 @@ class Logs(unittest.TestCase):
             log.read(f"Test Suite '{target}.xctest' started\nTest Case '-[Same testOne]' passed (1.0 seconds).\n")
         self.assertEqual(log.finished(), ['Unit/Same/testOne', 'UI/Same/testOne'])
 
+    def test_the_order_of_lanes_changes_nothing(self):
+        ends = {s: xclog.Log().read(case('UI', 'Alpha', 'testOne', s) + '\n') for s in ('skipped', 'passed', 'started', 'failed')}
+        for i, better in enumerate(ends):
+            for worse in list(ends)[i:]:
+                for order in ((better, worse), (worse, better)):
+                    self.assertEqual(xclog.merged_state(ends[s] for s in order), {'UI/Alpha/testOne': worse})
+
+    def test_a_crash_that_a_later_round_hides_is_counted(self):
+        log, nodes = self.swift('iter')
+        log.state['a name \u2215 with words'] = 'failed'
+        log.exact(nodes)
+        self.assertEqual((log.state['DemoTests/Shelf/named(n:)'], log.rounds['DemoTests/Shelf/named(n:)']), ('failed', [1, 2]))
+
     def test_restart_after_unfinished_only_and_bundles(self):
         log = xclog.Log().read(case('UI', 'Alpha', 'testCrash', 'started') + '\nRestarting after unexpected exit\n' +
                                "Test Suite 'All tests' failed at 2026-01-01.\nExecuted 0 tests, with 0 failures\n")

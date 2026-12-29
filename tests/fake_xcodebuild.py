@@ -26,7 +26,7 @@ def build(args, log):
     data = {"UI": dict(target, IsUITestBundle=True), "Unit": target}
     if mode == "no-ui":
         del data["UI"]
-    swift = {"swiftui": "UI", "quiet": "UI", "mixed": "Unit", "unshared": "Unit", "unshared-fail": "Unit", "unshared-error": "Unit",
+    swift = {"swiftui": "UI", "quiet": "UI", "mixed": "Unit", "unshared": "Unit", "unshared-fail": "Unit", "unshared-error": "Unit", "unshared-cut": "Unit",
              "absent": "Unit", "swift": "Unit", "old-swift": "Unit", "late-result": "Unit"}.get(mode)
     for swift in ["UI", "Unit"] if mode == "both" else [swift] if swift else []:
         bundle = products / (swift + ".xctest")
@@ -83,6 +83,7 @@ def run(args, log):
     worker = env.get("IOS_SLIM_WORKER")
     only = [a.split(":", 1)[1] for a in args if a.startswith("-only-testing:")]
     skip = [a.split(":", 1)[1] for a in args if a.startswith("-skip-testing:")]
+    rounds = int(value(args, "-test-iterations")) if "-test-iterations" in args else 1
     with (home / "calls").open("a") as f:
         print(json.dumps(dict(only=only, skip=skip, data=data, device=value(args, "-destination"), args=args)), file=f)
     if mode == "silent":   # the library didn't load
@@ -100,7 +101,7 @@ def run(args, log):
     if mode.startswith("unshared"):
         folder = None
         if worker == "1":
-            say("\u2714 Test unit() passed after 0.1 seconds.\n\u2714 Test run with 1 test passed after 0.1 seconds.")
+            say("\u2714 Test unit() passed after 0.1 seconds.\n" * rounds + "\u2714 Test run with 1 test passed after 0.1 seconds.")
             yield
         if mode == "unshared":
             say("ios-slim: can't share classes\nios-slim: loaded into the test runner")
@@ -168,7 +169,6 @@ def run(args, log):
             selected[name] = tests
             if folder:
                 say(f"ios-slim: class {name} {len(tests)}")
-    rounds = int(value(args, "-test-iterations")) if "-test-iterations" in args else 1
     for i in range(1, rounds + 1):
         for name, methods in selected.items():
             if folder and not take(folder, name, worker, say):
@@ -176,7 +176,7 @@ def run(args, log):
             if mode == "missing" and name == "UI/Beta":
                 continue  # claimed, but the lane never ran it
             for method in methods:
-                if mode == "partial" and method == "testThree" or mode == "fewer" and method == "testTwo" and i == 3:
+                if mode == "partial" and method == "testThree" or method == "testTwo" and (mode.startswith("fewer") and i == 3 or mode == "skips-once" and i > 1):
                     continue
                 case = "Test Case '-[%s %s]'" % (name.replace("/", "."), method)
                 say(case, "started.")
@@ -218,7 +218,7 @@ def run(args, log):
                 failed = method == "testTwo" and (mode == "fail" or mode == "repeat" and i == 2) or mode == "many" or mode == "endless"
                 if failed:
                     say(f"/Sample.swift:9: error: -[UI.Alpha {method}] : wrong total")
-                skipped = mode == "skips" or mode == "skips-one" and method == "testTwo"
+                skipped = mode == "skips" or method == "testTwo" and (mode in ("skips-one", "skips-once") or mode == "fewer-skips" and i == 2)
                 say(case, "failed" if failed else "skipped" if skipped else "passed", f"({i}.0 seconds).")
         say("Test Suite 'All tests' passed.")
         if i < rounds:

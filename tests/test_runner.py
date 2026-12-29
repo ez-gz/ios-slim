@@ -78,7 +78,7 @@ class TestRunner(Command):
         p = self.launch("pass", "UI")
         until(lambda: len(json.loads(Path(queue.STATE).read_text())["jobs"]) == 2)
         time.sleep(1.5)
-        queue.done(other, 0)
+        queue.done(other)
         result, _ = self.finish(p)
         self.assertGreater(result["waited"], 1.4)
         self.assertLess(result["seconds"], 1)
@@ -90,6 +90,10 @@ class TestRunner(Command):
                 result, _ = self.finish(self.launch(how, "Unit", "UI", lanes=2), 1)
                 self.assertEqual(result["tests"]["UI/Alpha/testOne"]["state"], "failed")
                 (self.home / "second-began").unlink()
+
+    def test_what_a_second_lane_was_cut_off_in_counts_where_it_ran(self):
+        result, _ = self.finish(self.launch("unshared-cut", "Unit", "UI", "--repeat", "2", lanes=2))
+        self.assertEqual({(t["state"], t["failures"], t["rounds"]) for n, t in result["tests"].items() if n != "unit()"}, {("passed", 0, 2)})
 
     def test_the_plan_is_named_if_one_was_picked(self):
         _, out = self.finish(self.launch("pass", "UI", "--plan", "Fast"))

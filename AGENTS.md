@@ -2,8 +2,10 @@
 
 ios-slim runs iOS tests for many agents on one Mac.
 
-**To use it on somebody's app, stop here and follow [docs/setup.md](docs/setup.md).** This page is for changing ios-slim itself. For that, read [docs/how-it-works.md](docs/how-it-works.md) first: its decisions stand unless the task is to change them. Before you try to make
-something faster, look in [docs/lessons.md](docs/lessons.md) whether it was tried.
+**To use it on somebody's app, stop here and follow [docs/setup.md](docs/setup.md).** This page is for changing ios-slim itself. For that, read
+what [docs/how-it-works.md](docs/how-it-works.md) says about the part you change: The queue, The test run, Contracts, or the technique by its
+name. Its decisions stand unless the task is to change them. Before you try to make something faster, look in
+[docs/lessons.md](docs/lessons.md) whether it was tried.
 
 ## Layout
 
@@ -28,8 +30,9 @@ something faster, look in [docs/lessons.md](docs/lessons.md) whether it was trie
 | `examples/Demo` | An ordinary app with ordinary UI tests |
 | `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `compare.py`, `where.py` read the logs |
 | `tests/` | Of everything in Python, with a stand-in for `xcodebuild`. No simulator, about a minute |
-| To add a setting | Set the default and check its value in `ios_slim/config.py`. Test in `tests/test_config.py` |
+| To add a setting | Default in `PROJECT` or `MAC`, check in `_check`, all in `ios_slim/config.py`. Test that in `tests/test_config.py`, and what it does in a run with `Command.settings` (`tests/support.py`) and `tests/fake_xcodebuild.py`. If it names tests, treat it like `skip` in `Plan` (`ios_slim/xctestrun.py`) |
 | To add a faster part in the app | Start it in `inject/app/Start.swift`. Map its name in `ios_slim/xctestrun.py` (`PARTS`). Check `test_the_parts_that_are_left_out` in `tests/test_xctestrun.py` |
+| To time another call to XCTest | Add it to `install` in `inject/runner/Costs.swift`, with its Objective-C types. `--costs` turns it on and `ios_slim/xclog.py` reads any name |
 | To read a new kind of log line | Start at `Log.line` in `ios_slim/xclog.py`. Test in `tests/test_xclog.py` |
 
 ## Rules

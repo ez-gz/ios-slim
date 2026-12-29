@@ -1,6 +1,6 @@
 import json, plistlib
 
-from ios_slim import queue
+from ios_slim import queue, xctestrun
 from support import Command, until
 
 
@@ -18,6 +18,12 @@ class TestPlan(Command):
         call, = self.calls()
         original, = (self.work / "build").rglob("*.xctestrun")
         self.assertEqual(call["data"], plistlib.loads(original.read_bytes()))
+
+    def test_a_stock_run_adds_nothing_to_a_bare_target(self):
+        for given, target in (({}, {}), ({"PORT": "1"}, {k: {"PORT": "1"} for k in ("EnvironmentVariables", "UITargetAppEnvironmentVariables", "TestingEnvironmentVariables")})):
+            run = {"UI": {"IsUITestBundle": True}}
+            xctestrun.prepare(run, None, {"without": ["all"]}, {}, given)
+            self.assertEqual(run, {"UI": {"IsUITestBundle": True, **target}})
 
     def test_what_the_project_skips_runs_when_it_is_named(self):
         settings = self.project / ".ios-slim.json"

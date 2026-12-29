@@ -24,7 +24,7 @@ enum Suites {
     private static var gaveWay = false
     private static var begun = false
     /// Classes this runner has run or helped with, and those it went past once because another had them.
-    private static var ran: Set<String> = [], passed: Set<String> = []
+    private static var ran: Set<String> = [], wentPast: Set<String> = []
 
     private typealias Perform = @convention(c) (AnyObject, Selector, XCTestRun) -> Void
     private static let selector = NSSelectorFromString("performTest:")
@@ -141,7 +141,7 @@ enum Suites {
             if backwards { set(suite.tests.reversed(), in: suite) }
             return true
         }
-        if passed.insert(name).inserted { return false }   // the first time past it
+        if wentPast.insert(name).inserted { return false }   // the first time past it
         // Those it has itself count: a test that stalled is tried again, by a new runner.
         guard tests.contains(where: { [nil, me].contains(holder(of: path + " " + $0)) }) else { return false }
         ran.insert(name)
@@ -214,9 +214,9 @@ final class Observer: NSObject, XCTestObservation {
 
     func testCase(_ testCase: XCTestCase, didRecord issue: XCTIssue) {
         guard Thread.isMainThread, let folder = Shared.environment["IOS_SLIM_FAILURES"], recorded.insert(testCase.name).inserted else { return }
-        // Letters of every alphabet stay, or two tests may get one file. The same in ios_slim/lane.py, `file_name`.
-        let stem = testCase.name.replacingOccurrences(of: "[^A-Za-z0-9\\u0080-\\U0010FFFF]+", with: "_", options: .regularExpression)
-            .trimmingCharacters(in: ["_"])
+        // All that a test's name can have stays, or two tests may get one file. The same in ios_slim/lane.py, `file_name`.
+        let stem = testCase.name.replacingOccurrences(of: "[^A-Za-z0-9_\\u0080-\\U0010FFFF]+", with: ".", options: .regularExpression)
+            .trimmingCharacters(in: ["."])
         let base = URL(fileURLWithPath: folder).appendingPathComponent(stem)
         try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         MainActor.assumeIsolated {

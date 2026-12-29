@@ -111,27 +111,26 @@ def schedule(state, now, room, provisioned, cap=99):
             n = min(unopened, key=int)
             state["lanes"][n] = {"job": job["id"], "since": now, "opening": True, "yielding": False, "tag": job.get("tag")}
         granted.append((job["id"], n))
-    ask_back(state, now, cap)
+    ask_back(state, cap)
     return granted
 
 
-def ask_back(state, now, cap=99):
+def ask_back(state, cap):
     """Marks one lane per job that has none, less those already on their way back; and one at a time over the cap."""
-    without = [j for j in state["jobs"] if not lanes_of(state, j) and not state["jobs"][j].get("closed")]
-    coming = [n for n, lane in state["lanes"].items() if lane["yielding"]]
-    over = busy(state) > cap
-    for _ in range(max(len(without), 1 if over else 0) - len(coming)):
-        left = {j: [n for n in lanes_of(state, j) if not state["lanes"][n]["yielding"]] for j in state["jobs"]}
-        donors = [j for j in left if len(left[j]) > 1]
+    jobs, lanes = state["jobs"], state["lanes"]
+    held = {j: lanes_of(state, j) for j in jobs}
+    without = sum(not held[j] and not jobs[j].get("closed") for j in jobs)
+    needed = max(without, int(busy(state) > cap))
+    coming = [n for n, lane in lanes.items() if lane["yielding"]]
+    for n in coming[needed:]:   # who waited for it has gone: a class that hasn't ended yet needn't give its lane up
+        lanes[n]["yielding"] = False
+    for _ in range(needed - len(coming)):
+        left = {j: [n for n in held[j] if not lanes[n]["yielding"]] for j in jobs}
+        donors = [j for j in jobs if len(left[j]) > 1]
         if not donors:
             return
         by_session = {}
-        for j in left:
-            session = state["jobs"][j]["session"]
-            by_session[session] = by_session.get(session, 0) + len(left[j])
-        most = max(donors, key=lambda j: (by_session[state["jobs"][j]["session"]], len(left[j]), int(j)))
-        state["lanes"][max(left[most], key=int)]["yielding"] = True
-    # Nobody is short any more: a class that hasn't ended yet needn't give its lane up.
-    if not without and not over:
-        for n in coming:
-            state["lanes"][n]["yielding"] = False
+        for j in jobs:
+            by_session[jobs[j]["session"]] = by_session.get(jobs[j]["session"], 0) + len(left[j])
+        most = max(donors, key=lambda j: (by_session[jobs[j]["session"]], len(left[j]), int(j)))
+        lanes[left[most][-1]]["yielding"] = True

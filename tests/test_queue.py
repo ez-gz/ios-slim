@@ -236,7 +236,7 @@ class Queue(Sandbox):
             def tick(_):
                 clock.return_value += 1
                 if clock.return_value == start + 4:
-                    queue.done(first, 0)
+                    queue.done(first)
 
             with patch("time.sleep", tick):
                 queue.wait(second, stop=lambda: clock.return_value > start + 64,
@@ -245,7 +245,7 @@ class Queue(Sandbox):
             self.assertIn("2nd in line, 1 of 1 busy. It starts by itself", notes[0][1])
             self.assertIn("1st in line, 4 s so far", notes[1][1])
             notes.clear()
-            queue.done(holder, 0, say=notes.append)
+            queue.done(holder, say=notes.append)
             self.assertIn("100% of the simulator time", notes[0])
 
     def wait_beside(self, code, said, error="", busy=False, seconds=200):
@@ -342,7 +342,7 @@ class Queue(Sandbox):
         first, second = self.join(), self.join()
         queue.ready(first, "1")
         self.assertIsNone(self.take(second))
-        queue.done(first, 0)
+        queue.done(first)
         self.assertEqual(self.take(second), ("1", "first"))
 
     def booted(self, *names):
@@ -366,9 +366,9 @@ class Queue(Sandbox):
             waiting = self.join()
             self.assertEqual(timer.call_count, 1)
             clock.return_value += 1799
-            queue.done(waiting, 0)
+            queue.done(waiting)
             self.assertEqual(queue.off_now(), 1800)   # somebody has it
-            queue.done(job, 0)
+            queue.done(job)
             clock.return_value += 1
             self.assertEqual(queue.off_now(), 1800)   # not half an hour after the first one came
             self.assertFalse(self.shut)
@@ -385,7 +385,7 @@ class Queue(Sandbox):
             job = self.join()
             with queue.locked() as (state, _):
                 state["timer"]["started"] = "another process"
-            queue.done(job, 0)
+            queue.done(job)
             self.assertEqual(timer.call_count, 2)
 
     def test_a_job_killed_while_its_simulator_boots_leaves_none_behind(self):
@@ -420,7 +420,7 @@ class Queue(Sandbox):
         self.devices("mine", "ios-slim 7")
         job = self.join()
         queue.ready(job, self.take(job)[0])
-        queue.done(job, 0)
+        queue.done(job)
         with self.booted("mine", "ios-slim 7"):
             queue.off()
         self.assertFalse(self.shut)
@@ -477,7 +477,7 @@ class Queue(Sandbox):
                 queue.give(suite, back)
                 self.assertEqual([p.name for p in self.project.glob("yield-*")], [still])
                 for job in (*others, suite):
-                    queue.done(job, 0)
+                    queue.done(job)
 
     def test_a_request_can_be_said_again(self):
         self.devices("first", "second", "third")

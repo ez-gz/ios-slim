@@ -102,6 +102,9 @@ class TestReport(Command):
     def test_fewer_rounds_than_asked_for(self):
         result, out = self.finish(self.launch("fewer", "--repeat", "3", "UI"), 1)
         self.assertIn("PROBLEM ran fewer than the 3 rounds asked for: UI/Alpha/testTwo 2\n", out)
+        _, out = self.finish(self.launch("fewer-skips", "--repeat", "3", "UI"), 1)   # passed, skipped, never ran
+        self.assertIn("PROBLEM ran fewer than the 3 rounds asked for: UI/Alpha/testTwo 2\n", out)
+        self.finish(self.launch("skips-once", "--repeat", "3", "UI"))   # as Swift Testing does
 
     def test_a_missing_xctest_in_a_bundle_with_both_kinds(self):
         (self.home / "release").touch()
