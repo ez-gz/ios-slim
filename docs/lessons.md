@@ -146,6 +146,17 @@ was taken out because a drag stopped working. The drag had its own fault. With t
 
 **Stop** when the largest row in your table is the app doing real work, or a test you can delete.
 
+### Which tests for a change?
+
+- **"All tests that run the changed code" is nearly all of them.** In the private app most tests pass through the home screen, so for a usual change
+  it was 85 to 100% of the suite. Which test runs which function costs almost nothing to know: build with coverage and read the counters
+  after each test (787 s of tests with, 782 without).
+- **Take the tests that go deepest into the changed file, not the quickest.** 50 conditions were turned round, one at a time, in functions that
+  many tests run. The whole suite noticed 31. Of those, the 5 deepest tests caught 27, the 5 quickest 20, and 5 at random about 20. "Deepest" is
+  the sum, over the file's functions that a test runs, of log(all tests / tests that run it).
+- **So a picked handful is for while you work.** It misses faults that the suite finds: run everything before you merge. ios-slim doesn't pick tests
+  for you.
+
 ### Several agents, one Mac
 
 - **One queue for everybody.** Advice doesn't lock a simulator. Two agents that follow the same good advice still collide.

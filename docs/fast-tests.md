@@ -80,6 +80,9 @@ RootView().transaction {
 }
 ```
 
+**Drag slowly.** SwiftUI guesses from the speed where a drag will end. At 1,200 points a second about one drag in nine of the private app's went a
+place too far, and holding longer at the end didn't help. At 500 none of 40 did.
+
 **Your own pauses stay.** Neither switch reaches a timer or a display link. When the private app's own pauses became brief under a launch argument,
 one class went from 225 to 182 s.
 

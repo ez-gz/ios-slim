@@ -1,0 +1,71 @@
+bench/agents.sh 3, then KINDS=together bench/agents.sh 1, on an M1 Max, 2026-12-29 10:04 to 11:37. The warm-up runs don't count in the first part.
+With xcodebuild the Demo's 14th test, a Swift Testing one, wasn't counted here. It passed.
+
+ProductName:		macOS
+ProductVersion:		27.3.1
+BuildVersion:		26C91
+Xcode 27.3
+Build version 27C47
+Apple M1 Max
+34359738368
+
+each	warm-up	DemoUIKit	331 s	exit 0	13 passed, 0 failed
+each	warm-up	Demo	366 s	exit 0	13 passed, 0 failed
+each	warm-up	Controls	618 s	exit 0	19 passed, 0 failed
+each-slim	warm-up	DemoUIKit	181 s	exit 0	13 passed, 0 failed
+each-slim	warm-up	Demo	201 s	exit 0	13 passed, 0 failed
+each-slim	warm-up	Controls	376 s	exit 0	19 passed, 0 failed
+unchanged	warm-up	DemoUIKit	119 s	exit 0	13 passed, 0 failed
+unchanged	warm-up	Demo	197 s	exit 0	14 passed, 0 failed
+unchanged	warm-up	Controls	206 s	exit 0	19 passed, 0 failed
+ios-slim	warm-up	DemoUIKit	29 s	exit 0	13 passed, 0 failed
+ios-slim	warm-up	Demo	31 s	exit 0	14 passed, 0 failed
+ios-slim	warm-up	Controls	104 s	exit 0	19 passed, 0 failed
+each	1	DemoUIKit	154 s	exit 0	13 passed, 0 failed
+each	1	Demo	192 s	exit 0	13 passed, 0 failed
+each	1	Controls	396 s	exit 0	19 passed, 0 failed
+each-slim	1	DemoUIKit	153 s	exit 0	13 passed, 0 failed
+each-slim	1	Demo	168 s	exit 0	13 passed, 0 failed
+each-slim	1	Controls	342 s	exit 0	19 passed, 0 failed
+unchanged	1	DemoUIKit	106 s	exit 0	13 passed, 0 failed
+unchanged	1	Demo	109 s	exit 0	14 passed, 0 failed
+unchanged	1	Controls	181 s	exit 0	19 passed, 0 failed
+ios-slim	1	DemoUIKit	29 s	exit 0	13 passed, 0 failed
+ios-slim	1	Demo	30 s	exit 0	14 passed, 0 failed
+ios-slim	1	Controls	103 s	exit 0	19 passed, 0 failed
+each-slim	2	DemoUIKit	152 s	exit 0	13 passed, 0 failed
+each-slim	2	Demo	165 s	exit 0	13 passed, 0 failed
+each-slim	2	Controls	341 s	exit 0	19 passed, 0 failed
+unchanged	2	DemoUIKit	109 s	exit 0	13 passed, 0 failed
+unchanged	2	Demo	111 s	exit 0	14 passed, 0 failed
+unchanged	2	Controls	191 s	exit 0	19 passed, 0 failed
+ios-slim	2	DemoUIKit	30 s	exit 0	13 passed, 0 failed
+ios-slim	2	Demo	32 s	exit 0	14 passed, 0 failed
+ios-slim	2	Controls	108 s	exit 0	19 passed, 0 failed
+each	2	DemoUIKit	174 s	exit 0	13 passed, 0 failed
+each	2	Demo	191 s	exit 0	13 passed, 0 failed
+each	2	Controls	382 s	exit 0	19 passed, 0 failed
+unchanged	3	DemoUIKit	115 s	exit 0	13 passed, 0 failed
+unchanged	3	Demo	118 s	exit 0	14 passed, 0 failed
+unchanged	3	Controls	187 s	exit 0	19 passed, 0 failed
+ios-slim	3	DemoUIKit	28 s	exit 0	13 passed, 0 failed
+ios-slim	3	Demo	31 s	exit 0	14 passed, 0 failed
+ios-slim	3	Controls	102 s	exit 0	19 passed, 0 failed
+each	3	DemoUIKit	148 s	exit 0	13 passed, 0 failed
+each	3	Demo	162 s	exit 0	13 passed, 0 failed
+each	3	Controls	337 s	exit 0	19 passed, 0 failed
+each-slim	3	DemoUIKit	148 s	exit 0	13 passed, 0 failed
+each-slim	3	Demo	166 s	exit 0	13 passed, 0 failed
+each-slim	3	Controls	339 s	exit 0	19 passed, 0 failed
+
+each       an agent waited  237 s on average, the last one  372 s ( 382 337 396 ), 0 of 9 runs failed
+each-slim  an agent waited  219 s on average, the last one  341 s ( 341 339 342 ), 0 of 9 runs failed
+unchanged  an agent waited  136 s on average, the last one  186 s ( 191 187 181 ), 0 of 9 runs failed
+ios-slim   an agent waited   55 s on average, the last one  104 s ( 108 102 103 ), 0 of 9 runs failed
+
+together	warm-up	DemoUIKit	431 s	exit 65	5 passed, 8 failed
+together	warm-up	Demo	438 s	exit 65	6 passed, 7 failed
+together	warm-up	Controls	580 s	exit 65	9 passed, 10 failed
+together	1	DemoUIKit	255 s	exit 65	4 passed, 9 failed
+together	1	Demo	258 s	exit 65	5 passed, 8 failed
+together	1	Controls	391 s	exit 65	9 passed, 10 failed
