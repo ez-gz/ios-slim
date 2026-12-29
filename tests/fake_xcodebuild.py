@@ -15,6 +15,7 @@ def value(args, flag):
 def build(args, log):
     if "BROKEN=1" in args:
         print("/Sample.swift:3: error: no such thing", file=log)
+        print("error: " + "no Info.plist " * 30 + "(in target 'Unit' from project 'Sample')", file=log)
     products = Path(value(args, "-derivedDataPath")) / "Build/Products"
     products.mkdir(parents=True, exist_ok=True)
     if mode == "no-tests":
@@ -181,6 +182,8 @@ def run(args, log):
                 say(case, "started.")
                 if mode == "lost" and method == "testOne":
                     say('ios-slim: lost tap, made again: "Save" Button, lost: nothing was listening')
+                if mode in ("over", "not-over") and method == "testTwo":
+                    say("ios-slim: the app started over" if mode == "over" else "ios-slim: the app didn't start over (heard); launching it")
                 if mode == "share" and method == "testOne" and name != "UI/Gamma":
                     (home / ("running-" + worker)).touch()
                     yield

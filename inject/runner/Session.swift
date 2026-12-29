@@ -36,8 +36,9 @@ enum Session {
         while Date().timeIntervalSince(start) < (heard ? 17 : 8) {
             if !heard, Shared.read("launch.heard") == me { heard = true }
             if let answer = Shared.read("launch.ack"), answer.hasPrefix(me) {
-                if answer == me { return true }
-                break
+                guard answer == me else { break }
+                print("ios-slim: the app started over")
+                return true
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
         }

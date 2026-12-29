@@ -39,6 +39,7 @@ class TestBuild(Command):
         settings.write_text(json.dumps(dict(good, build=["BROKEN=1"])))
         out = self.ends(self.launch("pass", "UI"), 1, r"failed \(build, \d+ s\)\. All of it: \.ios-slim/build\.log")
         self.assertIn("/Sample.swift:3: error: no such thing", out)
+        self.assertIn("(in target 'Unit' from project 'Sample')\n", out)   # the end of a long line
         settings.write_text(json.dumps(good))
         self.finish(self.launch("pass", "UI"))
         self.assertEqual((self.home / "builds").read_text().split(), ["built"] * 3)

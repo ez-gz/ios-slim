@@ -231,6 +231,10 @@ class Logs(unittest.TestCase):
         self.assertEqual(log.costs['waits'], (1, 0.5))
         self.assertEqual(log.costs['taps'], (2, 0.25))
 
+    def test_an_error_that_swift_draws_into_the_code_is_said_once(self):
+        text = "/A.swift:9:3: error: no member 'x'\n 8 | // error: old\n   |   `- error: no member 'x'\n10 | \n   | |- error: no member 'x'\n"
+        self.assertEqual(xclog.build_errors(text), ["/A.swift:9:3: error: no member 'x'"])
+
     def test_build_errors_deduplicated_first_seen_and_warnings_ignored(self):
         text = '\n'.join([
             '/tmp/A.swift:1: warning: unused value',

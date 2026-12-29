@@ -44,7 +44,7 @@ an animation, or needs a server that isn't running. Its name is `Target/Class`: 
 
 ## 4. Get one run through
 
-In the folder with the Xcode project:
+If XcodeGen, Tuist or CocoaPods makes the project, write [the settings file](#the-settings-file) first. Then, in the folder with the Xcode project:
 
 ```
 ios-slim test Target/Class
@@ -55,14 +55,16 @@ This run compiles the app, makes a simulator and checks a library. Ignore its ti
 - **`RESULT: passed`:** go on.
 - **`RESULT: not run (...)`:** usually a setting is missing. The message says which, and in which file: see [the settings file](#the-settings-file).
   If no scheme has the UI tests in its test action, ask before you change one.
-- **`RESULT: failed (build, ...)`:** compare `.ios-slim/build.log` with how the project is usually built. Missing arguments go in `"build"`.
+- **`RESULT: failed (build, ...)`:** the lines above it are Xcode's own errors. If the project is usually built with more arguments, put them in
+  `"build"`. If it doesn't build without ios-slim either, that is for the project to fix: show the person the errors, and ask before you do.
+  Name the fix in your report.
 - **`RESULT: failed`:** run it once more with `--without all,slim`, which is as close to Xcode as ios-slim gets. If it fails there too,
   choose another class. If not, find the part with [Is it ios-slim?](troubleshooting.md#is-it-ios-slim).
 - **Anything else:** look the message up in [troubleshooting](troubleshooting.md).
 
 ## 5. Compare
 
-One after the other:
+Run all three, one after the other, and then all three once more:
 
 ```
 ios-slim test Target/Class --without all
@@ -70,12 +72,13 @@ ios-slim test Target/Class
 ios-slim test Target/Class --animations off
 ```
 
-Near the end each prints a line like `N passed, 0 failed, 0 skipped in W s on 1 simulator (T s of tests)`. Compare T: W also has the start of
-the simulator in it. If two runs are within a fifth of each other, run each once more, in turns; a busy Mac alone can make that difference.
-If there is still little between them, [stop here](#when-to-stop).
+Near its end each prints a line like `N passed, 0 failed, 0 skipped in W s on 1 simulator (T s of tests)`. Of each command's two T, take the
+smaller: a busy Mac only makes a run slower. A difference of less than a tenth is a tie.
 
-If the run with animations off passed and was faster, put `"animations": "off"` in the settings file. It turns off UIKit's animations in the
-app under test, so a test about an animation will fail.
+- **The second against the first:** faster, go on. A tie or slower, [stop here](#when-to-stop).
+- **The third against the second:** if it was faster and passed both times, put `"animations": "off"` in the settings file. On a tie leave it out. It
+  turns off UIKit's animations in the app under test, so a test about an animation will fail.
+- **A test fails in the second or third only:** most likely [it lacks a wait](#7-run-everything).
 
 ## 6. One backend for all tests?
 
@@ -93,9 +96,14 @@ ios-slim test
 ios-slim test --failed --without all,slim
 ```
 
-The second only if something failed: what fails there too is not ios-slim's doing. For the rest see
-[A test fails](troubleshooting.md#a-test-fails); the usual cause is a test that needs what an earlier one left behind. A run is stopped after 35
-minutes. If the suite takes longer, raise `"timeout"`, in seconds.
+The second only if something failed. What fails there too is not ios-slim's doing. What passes there has one of two causes, as a rule:
+
+- **It reads `.exists`, `.label` or `.count` right after a wait or a tap.** Those return sooner now, before the rest of the screen is there. Keep
+  ios-slim's parts and the animations setting as they are, and wait for each element: `XCTAssertTrue(app.buttons["save"].waitForExistence(timeout: 10))`.
+- **It needs what an earlier test left behind.** Let it make its own.
+
+For anything else see [A test fails](troubleshooting.md#a-test-fails). After a fix run `ios-slim test --failed`. A run is stopped after 35 minutes. If
+the suite takes longer, raise `"timeout"`, in seconds.
 
 ## 8. Tell the next agent
 
@@ -114,13 +122,14 @@ Fill this in, with the numbers you saw and nothing rounded in ios-slim's favor:
 | | s of tests | s in all | Passed, failed |
 |---|---|---|---|
 | `Target/Class`, as Xcode runs it (`--without all`) | | | |
-| with ios-slim, project unchanged | | | |
+| with ios-slim, nothing else set | | | |
 | … and animations off | | | |
 | Everything, on N simulators | | | |
 
 Then say:
 
 - whether you would keep it, and why;
+- what you had to fix before the project built, since every row includes it;
 - each test that failed, and whether it also fails with `--without all`;
 - every file you added or changed (`git status --short`), and that nothing is committed;
 - what is on the Mac now: `~/ios-slim`, the command, the skill, and simulators called `ios-slim 1` and so on;
@@ -132,13 +141,15 @@ Then say:
 Don't do this without a yes. In the demo app it was the largest saving: about 5 s for each test but the first. Multiply that by the number of
 UI tests, and say that it is an estimate.
 
-**It costs** one file in the app, [`kit/SlimReset.swift`](../kit/SlimReset.swift), and one line at the root view. Both do nothing in a release
-build. Somebody also has to write and maintain the reset: it must clear all that the app keeps in memory and on disk. What it forgets
-leaks into the next test. An app with much global state is a poor fit.
+**It costs** one file in the app, [`kit/SlimReset.swift`](../kit/SlimReset.swift), and one call, at the root view or in the scene delegate. Both do
+nothing in a release build. Somebody also has to write and maintain the reset: it must clear all that the app keeps in memory and on
+disk. What it forgets leaks into the next test. An app with much global state is a poor fit.
 
 After a yes, follow [Start over instead of launching](fast-tests.md#start-over-instead-of-launching-the-app). Then run everything three times:
-`ios-slim test`, `ios-slim test --backwards`, and `ios-slim test --without session`. All three should pass. What passes only in the last one
-points to something the reset forgets. What fails only in the second needs what the test before it left behind.
+`ios-slim test`, `ios-slim test --backwards`, and `ios-slim test --without session`. All three should pass, and the first two say how many tests
+[started over](troubleshooting.md#the-app-is-launched-for-each-test-though-you-use-slimreset). What passes only in the last one points to
+something the reset forgets, or to [a race in the app](troubleshooting.md#a-test-fails). What fails only in the second needs what the test before it
+left behind. If animations were a tie in step 5, compare them again: they count for more now.
 
 ## The settings file
 
@@ -188,7 +199,7 @@ derived data.
 Say that ios-slim isn't worth it here, with the reason and the numbers you have, and [undo what you did](#undo), if
 
 - the project has no UI tests of Xcode's, or hardly any;
-- after two runs of each kind the saving is no larger than the difference between two runs of the same kind;
+- after two runs of each kind [it is a tie](#5-compare), or ios-slim is slower;
 - a class passes with `--without all`, fails without it, and leaving out one part doesn't help;
 - the project needs code coverage, the `.xcresult` or a real device from these runs;
 - `ios-slim doctor` can't get to exit 0, or the Mac has an Intel processor.
@@ -199,7 +210,7 @@ compared the two.
 ## Undo
 
 **In the project:** delete `.ios-slim/` and `.ios-slim.json`, the line in `AGENTS.md` or `CLAUDE.md`, and, if you added them, `SlimReset.swift` and
-its line at the root view.
+the call to it.
 
 **On the Mac:** `ios-slim uninstall`. It removes the simulators it made, the command, the skill and its files. Every project on this Mac loses them,
 so ask first, unless you installed it just now. Then delete `~/ios-slim`, the line in `~/.zshenv` if you added one, and

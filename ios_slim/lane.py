@@ -102,7 +102,8 @@ class Lane:
                 xcode.wait()
             self.children.discard(xcode)
         if any(self.history.swift_runs):
-            self.resolve_swift_names()
+            # Cut off before its bundle was done, as after a failure in a stock run, where it goes on to diagnose: no news then.
+            self.resolve_swift_names(expected=code is not None or self.needs_names())
         if (code or log.said_failed) and not log.swift_failed and "failed" not in log.state.values():
             said = [line for line in log.tail if "error" in line.lower()] or log.tail
             self.results.problems.append(f"xcodebuild {f'ended with {code}' if code else 'says FAILED'}, though no test failed: " + " | ".join(said[-3:])[:400])
@@ -126,9 +127,8 @@ class Lane:
                 break
             wait_for(xcode, 1.0)
         if why and why[0] == "over":   # it usually ends by itself now; not cut off while it still has something to say
-            # Only the finished result bundle can confirm a Swift suite or test by name.
-            need_names = any(log.swift_runs) and any("/" in t and self.plan.may_be_swift(t) for t in self.chosen)
-            while xcode.poll() is None and time.time() - os.fstat(f.fileno()).st_mtime < (60 if need_names else 3):
+            patience = 60 if any(log.swift_runs) and self.needs_names() else 3
+            while xcode.poll() is None and time.time() - os.fstat(f.fileno()).st_mtime < patience:
                 if self.timed_out():
                     why = None
                     break
@@ -138,14 +138,20 @@ class Lane:
     def timed_out(self):
         return time.clock_gettime(time.CLOCK_UPTIME_RAW) - self.results.awake > self.plan.settings["timeout"]
 
-    def resolve_swift_names(self):
-        """Gives Swift Testing's tests their whole names, from the newest result bundle."""
+    def needs_names(self):
+        """Only the finished result bundle can confirm a Swift suite or test by name."""
+        return any("/" in t and self.plan.may_be_swift(t) for t in self.chosen)
+
+    def resolve_swift_names(self, expected):
+        """Gives Swift Testing's tests their whole names, from the newest result bundle. `expected`: say so if it can't be read."""
         try:
             path = max(glob.glob(glob.escape(self.derived) + "/Logs/Test/*.xcresult"), key=os.path.getmtime)
             out = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", path, "--compact"], capture_output=True, text=True, timeout=60)
             self.history.exact(json.loads(out.stdout)["testNodes"])
         except (ValueError, KeyError, OSError, subprocess.TimeoutExpired) as error:
-            self.results.say(f"couldn't check the full Swift Testing names in the result bundle ({type(error).__name__}). Using short names from the log. Please report it at {config.ISSUES}")
+            if expected:
+                self.results.say(f"couldn't check the full Swift Testing names in the result bundle ({type(error).__name__}). The result still counts, with the log's short names. "
+                                 f"If you named a Swift suite or test, check its spelling: a wrong one may go unnoticed. Please report it at {config.ISSUES}")
         self.results.announced |= {name for name, state in self.history.state.items() if name.endswith(")") and state == "failed"}   # said already, by its short name
 
     def picture(self, test):

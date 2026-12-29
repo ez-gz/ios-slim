@@ -84,11 +84,14 @@ if
 - a class ran only partly or not at all. The library in the runner first says every class and its number of tests, and these are counted off. A stock
   run has no library, so it lacks this check;
 - a test you named didn't run, no test ran, or all were skipped. Xcode says nothing about a misspelled Swift Testing name. The full names come from
-  Xcode's result bundle. If it can't be read, ios-slim warns and checks the short names in the log;
+  Xcode's result bundle. If it can't be read, ios-slim checks the short names in the log, and warns if that matters;
 - `xcodebuild` says it failed though no test did, or a `"request"` command failed;
 - the runner crashed three times, three lanes didn't come up, or `"timeout"` was reached.
 
 Skipped tests don't fail a run. The line above the verdict counts them.
+
+**Trials.** `--failed` runs what fails with the project's own settings. A run with `--without`, or with other `--animations` than the project's, changes
+nothing in that list: a pass there would hide a failure that is still to be fixed.
 
 ## Contracts
 

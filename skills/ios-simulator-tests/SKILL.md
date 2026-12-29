@@ -49,10 +49,11 @@ counts as passed, but mention it in your report. `result.json` in the run's fold
 
 ## A test failed
 
-1. Read the text file after `on the screen then:`. Open the `.png` beside it only if the text isn't enough.
+1. Read the text file after `on the screen then:`. It lists hidden elements too: if it matters what is visible, open the `.png` beside it.
 2. Decide whether the app or the test is wrong. Fix that one, then `ios-slim test --failed`.
 3. Passes and fails without a change? `ios-slim test Target/Class/test --repeat 20`. Report how many of the 20 failed; one pass proves nothing.
-4. Is it ios-slim? `ios-slim test Target/Class/test --without all` runs it as Xcode would.
+4. Is it ios-slim? `ios-slim test Target/Class/test --without all` runs it as Xcode would. If it passes there, the test usually reads `.exists`,
+   `.label` or `.count` right after a wait or a tap, which return sooner here. Fix the test: `waitForExistence` for each element it reads.
 5. Stalled? Look at the picture it names. Usually a permission alert covers the app, an animation never ends, or the main thread is blocked.
 
 ## It waits, or was stopped

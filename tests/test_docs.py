@@ -2,7 +2,7 @@
 import re, unittest
 from pathlib import Path
 
-from ios_slim import cli, config, xctestrun
+from ios_slim import cli, config, install, xctestrun
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGES = {p: p.read_text() for p in [*ROOT.glob("*.md"), *ROOT.glob("docs/*.md"), *ROOT.glob("skills/*/*.md"), *ROOT.glob("examples/*/*.md")]}
@@ -31,6 +31,10 @@ class TestDocs(unittest.TestCase):
 
     def test_commands_exist(self):
         self.each(r"`(?:[\w./~]*/)?ios-slim ([a-z]+)", lambda _, name: name not in {c.split()[0] for c in cli.COMMANDS})
+
+    def test_install_and_the_guide_give_a_project_the_same_line(self):
+        line, = re.findall(r"^If this Mac has `ios-slim`.*$", PAGES[ROOT / "docs/setup.md"], re.M)
+        self.assertIn(f'"{line}"', Path(install.__file__).read_text())
 
     def test_parts_exist(self):
         self.each(r"--without ([a-z,]+)", lambda _, parts: not set(parts.split(",")) <= {*xctestrun.PARTS, "all"})

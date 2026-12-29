@@ -80,7 +80,7 @@ def install(doctor):
         shutil.copyfile(SKILL, path)
         print(f"wrote {path}")
     print("For the project's AGENTS.md or CLAUDE.md:\n"
-          "Run iOS tests with `ios-slim test`, never `xcodebuild test`. For any other use of a simulator: `ios-slim run -- COMMAND`.")
+          "If this Mac has `ios-slim`, run iOS tests with `ios-slim test`, never `xcodebuild test`. For any other use of a simulator: `ios-slim run -- COMMAND`.")
     code = doctor()
     if str(link.parent) not in os.get_exec_path():
         use = link if link.resolve() == COMMAND else COMMAND

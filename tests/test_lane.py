@@ -65,8 +65,9 @@ class TestLane(Command):
 
     def test_swift_waits_for_names_only_when_needed(self):
         self.tool("xcrun", 'while [ "$1" != --path ]; do shift; done; /bin/cat "$2/tests.json"')
-        result, _ = self.finish(self.launch("late-result", "Unit"))
+        result, out = self.finish(self.launch("late-result", "Unit"))
         self.assertEqual(list(result["tests"]), ["holds()"])
+        self.assertNotIn("couldn't check", out)   # xcodebuild was cut off, so there is no bundle, and nobody needs it
         result, _ = self.finish(self.launch("late-result", "Unit/Shelf"))
         self.assertEqual(list(result["tests"]), ["Unit/Shelf/holds()"])
 
