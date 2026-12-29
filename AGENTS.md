@@ -28,7 +28,7 @@ name. Its decisions stand unless the task is to change them. Before you try to m
 | `inject/` | Libraries loaded into the app (`app/`, `speed/`) and the test runner (`runner/`). [Add a part](inject/README.md) |
 | `kit/` | Files that users copy into their project. The demo compiles `SlimReset.swift` too |
 | `examples/Demo` | An ordinary app with ordinary UI tests |
-| `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `compare.py`, `where.py` read the logs |
+| `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `bugs.sh` plants bugs and compares what is found; `compare.py`, `where.py` read the logs |
 | `tests/` | Of everything in Python, with a stand-in for `xcodebuild`. No simulator |
 
 ## Where to start
@@ -72,11 +72,11 @@ bin/ios-slim test --help                           # safe, as is --help on every
 These need a simulator and load the Mac. Ask first if others are working:
 
 ```sh
-(cd examples/Demo && ../../bin/ios-slim test)                  # with everything
-(cd examples/Demo && ../../bin/ios-slim test --without all)    # as Xcode would, to compare
+(cd examples/Demo && ../../bin/ios-slim test)                  # defaults, animations on
+(cd examples/Demo && ../../bin/ios-slim test --without all)    # no libraries, still a slim simulator
 bench/run.sh                                                   # four ways, four times each, in turns: ~7 min a round
 ```
 
 After a change to `inject/`, or with a new Xcode, also run with `IOS_SLIM_CHANGES=audit`, and `inject/speed/check.sh` if it was in `speed/`.
 `IOS_SLIM_MEMORY=12` makes the queue believe that 12% of memory is free. When you are done: `bin/ios-slim uninstall` with the same
-`IOS_SLIM_HOME` deletes the simulators you made.
+`IOS_SLIM_HOME` deletes the simulators you made. Use a separate clone: `uninstall` also removes the command and skill if installed from this one.

@@ -1,0 +1,16 @@
+# removing a book crashes: it looks for the title of the one that is gone; expected: fails BookUITests/testRemove
+diff --git a/examples/Demo/App/Store.swift b/examples/Demo/App/Store.swift
+--- a/examples/Demo/App/Store.swift
++++ b/examples/Demo/App/Store.swift
+@@ -48,7 +48,10 @@
+         books[at].isRead.toggle()
+     }
+ 
+-    func remove(_ book: Book) { books.removeAll { $0.id == book.id } }
++    func remove(_ book: Book) {
++        books.removeAll { $0.id == book.id }
++        notice = "Removed \(books.first { $0.id == book.id }!.title)"
++    }
+ 
+     private var server: [Book] = []
+     nonisolated static func library(_ count: Int) -> [Book] {

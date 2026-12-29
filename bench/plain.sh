@@ -7,13 +7,15 @@
 #   ios-slim    ios-slim test --animations off, on 1 simulator (the Demo has kit/SlimReset.swift)
 #   ios-slim-2  the same on 2 simulators
 # Each has one run that doesn't count, for the build and the simulators' first boot. About 12 minutes a round (3 by default). It makes a
-# simulator and deletes it, and takes up to 3 at a time, so keep other work off the Mac. KINDS="xcode ios-slim" picks some.
+# simulator and deletes it, and takes up to 3 at a time, so keep other work off the Mac. KINDS="xcode ios-slim" picks some, and
+# SCHEME=DemoUIKit the same app made with UIKit.
 set -uo pipefail
 if [[ ${1:-3} != [1-9] ]]; then sed -n '2,/^[^#]/ { /^#/s/^# \{0,1\}//p; }' "$0"; exit 2; fi
 here=$(cd "$(dirname "$0")" && pwd); rounds=${1:-3}; read -ra kinds <<< "${KINDS:-xcode xcode-2 unchanged ios-slim ios-slim-2}"
 cd "$here/../examples/Demo" || exit 1
 out=$(mkdir -p "$here/results" && mktemp -d "$here/results/plain-$(date +%Y%m%d-%H%M%S).XXXXXX")
-{ sw_vers; xcodebuild -version; sysctl -n machdep.cpu.brand_string hw.memsize; } > "$out/mac.txt"
+scheme=${SCHEME:-Demo}
+{ echo "$scheme"; sw_vers; xcodebuild -version; sysctl -n machdep.cpu.brand_string hw.memsize; } > "$out/mac.txt"
 
 # The same kind of iPhone and iOS that ios-slim uses, as Xcode makes it.
 id=$(../../bin/ios-slim run -- /bin/sh -c 'echo "$SIM_UDID"' | tail -1)
@@ -22,11 +24,12 @@ for runtime, some in json.load(sys.stdin)["devices"].items():
     for one in some:
         if one["udid"] == sys.argv[1]: print(one["deviceTypeIdentifier"], runtime)' "$id")
 plain=$(xcrun simctl create "plain Xcode" "$type" "$runtime") || exit 1
-trap 'xcrun simctl shutdown "$plain" 2>/dev/null; xcrun simctl delete "$plain"' EXIT
+trap 'xcrun simctl shutdown "$plain" 2>/dev/null; xcrun simctl delete "$plain"; [ "$scheme" = Demo ] || rm -f .ios-slim.json' EXIT
+[ "$scheme" = Demo ] || echo "{\"scheme\": \"$scheme\"}" > .ios-slim.json
 
 one() {   # its kind, and the round
   local log="$out/$1-$2.txt" start=$SECONDS code
-  local xcode=(xcodebuild test -project Demo.xcodeproj -scheme Demo -destination "id=$plain" -derivedDataPath "$out/build")
+  local xcode=(xcodebuild test -project Demo.xcodeproj -scheme "$scheme" -destination "id=$plain" -derivedDataPath "$out/build")
   case $1 in
     xcode) "${xcode[@]}" -parallel-testing-enabled NO ;;
     xcode-2) "${xcode[@]}" -parallel-testing-enabled YES -parallel-testing-worker-count 2 ;;

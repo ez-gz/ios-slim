@@ -54,6 +54,44 @@ launches the app.
 
 This leaves out what several simulators, slimming and skipped builds gain. Tests that wait little gain less.
 
+## Does it find the same bugs?
+
+`bench/bugs.sh` plants one bug at a time in a copy of the demo, such as a save that isn't kept or a crash on a tap. It runs the 13 UI tests with
+Xcode's timing (`--without all`) and with everything on (`--animations off`), and compares which tests failed. The six whose names begin with `good`
+are odd but not wrong, so nothing should fail there. The first line of each patch in `bench/bugs` says what it does.
+
+**Of 11 bugs, Xcode's timing found 11 and ios-slim 10. Of the 6 oddities, each failed 2 that are fine.** The tests took 24 to 39 s with ios-slim, and
+156 to 181 s with Xcode's timing.
+
+| Bug | Failed with Xcode's timing | Failed with ios-slim | Xcode | ios-slim | |
+|---|---|---|---|---|---|
+| crash | BookUITests/testRemove | BookUITests/testRemove | 164 s | 29 s | same |
+| dead-button | BookUITests/testMarkAsRead | BookUITests/testMarkAsRead | 181 s | 30 s | same |
+| first-tap-called-off | BookUITests/testMarkAsRead | nothing | 170 s | 25 s | DIFFERENT, Xcode is right, and ios-slim names a lost tap |
+| first-tap-dismisses | BookUITests/testKeep, BookUITests/testMarkAsRead, BookUITests/testRemove | BookUITests/testKeep, BookUITests/testMarkAsRead, BookUITests/testRemove | 165 s | 39 s | same |
+| invisible-layer | SettingsUITests/testAbout, SettingsUITests/testHideAuthors | SettingsUITests/testAbout, SettingsUITests/testHideAuthors | 174 s | 30 s | same |
+| list-not-reloaded | AddUITests/testAddABook, BookUITests/testRemove | AddUITests/testAddABook, BookUITests/testRemove | 169 s | 29 s | same |
+| row-after-12-s | SettingsUITests/testAbout | SettingsUITests/testAbout | 167 s | 30 s | same |
+| save-not-kept | AddUITests/testAddABook | AddUITests/testAddABook | 162 s | 26 s | same |
+| sheet-stays | AddUITests/testCancelAddsNothing | AddUITests/testCancelAddsNothing | 156 s | 29 s | same |
+| stays-disabled | AddUITests/testAddABook | AddUITests/testAddABook | 162 s | 28 s | same |
+| wrong-number | BrowseUITests/testOpenABookAndGoBack | BrowseUITests/testOpenABookAndGoBack | 168 s | 30 s | same |
+| good-button-jumps | nothing | nothing | 159 s | 24 s | same, and ios-slim names a lost tap |
+| good-button-slides | SettingsUITests/testAbout | nothing | 158 s | 24 s | DIFFERENT, ios-slim is right |
+| good-covered-2-s | SettingsUITests/testAbout | SettingsUITests/testAbout | 167 s | 31 s | same, not as planted, and ios-slim names a lost tap |
+| good-enabled-late | nothing | nothing | 162 s | 25 s | same |
+| good-endless-animation | nothing | nothing | 156 s | 24 s | same |
+| good-reset-forgets | nothing | AddUITests/testCancelAddsNothing | 161 s | 24 s | DIFFERENT, Xcode is right |
+
+- **`first-tap-called-off`, the bug that ios-slim let pass:** a button whose first tap does nothing. ios-slim
+  [makes a lost tap again](how-it-works.md#a-lost-tap-is-made-again), and its report names the tap, so read that line.
+  `setenv("IOS_SLIM_ONE_TAP", "1", 1)` in a test forbids it.
+- **`good-reset-forgets`, a false alarm of ios-slim:** the app [starts over instead of launching](how-it-works.md#starting-over-instead-of-launching),
+  so what its own reset forgets reaches the next test.
+- **`good-button-slides`, a false alarm of Xcode:** XCTest taps where the button was. ios-slim waits until it is still.
+- **`good-covered-2-s`, a false alarm of both:** XCTest says that the button can be hit, though a SwiftUI view covers it. ios-slim
+  [waits for a covered button](how-it-works.md#waiting-for-a-covered-button) only if XCTest sees that it is covered.
+
 ## Another Mac: GitHub's
 
 GitHub's `macos-26` runner is a virtual Mac with 3 cores and 7 GB, with Xcode 26.6 and iOS 26.5. The same script ran there twice on 2026-12-29, three
@@ -78,7 +116,8 @@ log](https://github.com/ez-gz/ios-slim/actions/runs/52468313714/job/162313611728
 
 - **That it is faster on a Mac, Xcode or iOS not named here,** or, with this code, in any app but the demo.
 - **What it gains in a large suite.** The private app's numbers are from the older scripts, not from this code.
-- **That it finds every bug that plain Xcode finds.** Nobody has compared them with bugs planted on purpose.
+- **That it finds every bug that plain Xcode finds.** [The check](#does-it-find-the-same-bugs) is 17 patches in one small app, run once each. A bug
+  that shows up one time in twenty, or in a slow backend, isn't among them.
 - **How it compares with Xcode's own parallel testing in a long suite.** Measured only with the demo's 14 tests.
 - **What each part gains alone** over plain XCTest. `--without` makes it easy to measure; nobody has.
 - **That tests are less flaky, or more.** Nobody counted before and after.
@@ -169,9 +208,15 @@ One run each, 300 tests of the private app, the Mac free:
 | 6 | 361 s | 1,722 s | 3 |
 
 From four to six the run got 7% shorter, each test 22% longer, and tests began to fail. A later pair, with a faster speed library and a quiet Mac: 5
-took 399 s and 4 took 472 s (353 tests, one run each, 0 failed, nothing swapped, CPU 93% and 84% busy). So on 8 fast cores four is the safe default,
-and `{"lanes": 5}` in `~/.cache/ios-slim/config.json` is worth a try if nobody works on the Mac meanwhile. On four simulators a test took ~1.2 times
-as long as on two.
+took 399 s and 4 took 472 s (353 tests, one run each, 0 failed, nothing swapped, CPU 93% and 84% busy). On four simulators a test took ~1.2 times as
+long as on two.
+
+**The sixth isn't worth it.** Two runs each in turns, 2026-12-29, 355 tests, nothing else on the Mac: 5 took 349 and 347 s, 6 took 325 and 330 s. That
+is 6% less, but of all four runs with six on that day three had a failure by chance, and of four with five none. The limit was the CPU, 88% busy with
+five and 95% with six. Memory wasn't: 39% was free at the lowest.
+
+So on 8 fast cores four is the safe default, and `{"lanes": 5}` in `~/.cache/ios-slim/config.json` is worth a try if nobody works on the Mac
+meanwhile.
 
 ## Checks that count
 

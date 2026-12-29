@@ -1,0 +1,22 @@
+# an unseen hint takes a book page's first tap; expected: fails BookUITests/testKeep BookUITests/testMarkAsRead BookUITests/testRemove
+diff --git a/examples/Demo/App/Views.swift b/examples/Demo/App/Views.swift
+--- a/examples/Demo/App/Views.swift
++++ b/examples/Demo/App/Views.swift
+@@ -48,6 +48,7 @@
+     @Environment(\.dismiss) private var dismiss
+     let id: Int
+     @State private var isAsking = false
++    @State private var showsHint = true
+ 
+     var body: some View {
+         if let book = store.books.first(where: { $0.id == id }) {
+@@ -56,6 +57,9 @@
+                 Button(book.isRead ? "Mark as unread" : "Mark as read") { store.toggleRead(book) }
+                     .accessibilityIdentifier("toggleRead")
+                 Button("Remove", role: .destructive) { isAsking = true }.accessibilityIdentifier("remove")
++            }
++            .overlay {
++                if showsHint { Color.clear.contentShape(Rectangle()).onTapGesture { showsHint = false } }
+             }
+             .navigationTitle(book.title)
+             .alert("Remove this book?", isPresented: $isAsking) {

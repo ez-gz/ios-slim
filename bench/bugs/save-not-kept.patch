@@ -1,0 +1,13 @@
+# a saved book is announced, but the list never gets it; expected: fails AddUITests/testAddABook
+diff --git a/examples/Demo/App/Store.swift b/examples/Demo/App/Store.swift
+--- a/examples/Demo/App/Store.swift
++++ b/examples/Demo/App/Store.swift
+@@ -37,7 +37,7 @@
+ 
+     func add(_ title: String, by author: String) async {
+         try? await Task.sleep(for: .milliseconds(200))
+-        books.insert(Book(id: (books.map(\.id).max() ?? 0) + 1, title: title, author: author), at: 0)
++        server.insert(Book(id: (books.map(\.id).max() ?? 0) + 1, title: title, author: author), at: 0)
+         notice = "Added \(title)"
+         try? await Task.sleep(for: .seconds(2))
+         notice = nil

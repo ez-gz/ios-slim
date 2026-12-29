@@ -1,0 +1,14 @@
+# Mark as read changes only a copy of the book; expected: fails BookUITests/testMarkAsRead
+diff --git a/examples/Demo/App/Store.swift b/examples/Demo/App/Store.swift
+--- a/examples/Demo/App/Store.swift
++++ b/examples/Demo/App/Store.swift
+@@ -45,7 +45,8 @@
+ 
+     func toggleRead(_ book: Book) {
+         guard let at = books.firstIndex(where: { $0.id == book.id }) else { return }
+-        books[at].isRead.toggle()
++        var book = books[at]
++        book.isRead.toggle()
+     }
+ 
+     func remove(_ book: Book) { books.removeAll { $0.id == book.id } }

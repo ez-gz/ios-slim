@@ -1,0 +1,13 @@
+# Save stays disabled for a title of four letters; expected: fails AddUITests/testAddABook
+diff --git a/examples/Demo/App/Views.swift b/examples/Demo/App/Views.swift
+--- a/examples/Demo/App/Views.swift
++++ b/examples/Demo/App/Views.swift
+@@ -88,7 +88,7 @@
+                         Task { await store.add(title, by: author) }
+                         dismiss()
+                     }
+-                    .disabled(title.isEmpty || isSaving)
++                    .disabled(title.count < 5 || isSaving)
+                 }
+             }
+         }

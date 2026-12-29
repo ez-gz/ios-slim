@@ -1,0 +1,29 @@
+# good after a launch, but the app's reset for ios-slim forgets a new value; expected: nothing
+diff --git a/examples/Demo/App/Store.swift b/examples/Demo/App/Store.swift
+--- a/examples/Demo/App/Store.swift
++++ b/examples/Demo/App/Store.swift
+@@ -21,7 +21,7 @@
+     /// What a launch does with its arguments: `-books N` (default 40), `-empty`.
+     func apply(_ arguments: [String]) {
+         let count = arguments.firstIndex(of: "-books").flatMap { Int(arguments[$0 + 1]) } ?? 40
+-        server = arguments.contains("-empty") ? [] : Self.library(count)
++        server = arguments.contains("-empty") ? [] : Self.library(count + added)
+         books = []
+         showsAuthors = true
+         notice = nil
+@@ -38,6 +38,7 @@
+     func add(_ title: String, by author: String) async {
+         try? await Task.sleep(for: .milliseconds(200))
+         books.insert(Book(id: (books.map(\.id).max() ?? 0) + 1, title: title, author: author), at: 0)
++        added += 1
+         notice = "Added \(title)"
+         try? await Task.sleep(for: .seconds(2))
+         notice = nil
+@@ -50,6 +51,7 @@
+ 
+     func remove(_ book: Book) { books.removeAll { $0.id == book.id } }
+ 
++    private var added = 0
+     private var server: [Book] = []
+     nonisolated static func library(_ count: Int) -> [Book] {
+         let nouns = ["River", "Lantern", "Harbor", "Orchard", "Glacier", "Compass", "Meadow", "Signal"]

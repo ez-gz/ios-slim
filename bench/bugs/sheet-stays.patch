@@ -1,0 +1,13 @@
+# Cancel empties the form and forgets to close it; expected: fails AddUITests/testCancelAddsNothing
+diff --git a/examples/Demo/App/Views.swift b/examples/Demo/App/Views.swift
+--- a/examples/Demo/App/Views.swift
++++ b/examples/Demo/App/Views.swift
+@@ -81,7 +81,7 @@
+             }
+             .navigationTitle("New book")
+             .toolbar {
+-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
++                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { title = ""; author = "" } }
+                 ToolbarItem(placement: .confirmationAction) {
+                     Button("Save") {
+                         isSaving = true

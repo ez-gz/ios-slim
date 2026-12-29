@@ -1,0 +1,12 @@
+# the number in each title is one too low; expected: fails BrowseUITests/testOpenABookAndGoBack
+diff --git a/examples/Demo/App/Store.swift b/examples/Demo/App/Store.swift
+--- a/examples/Demo/App/Store.swift
++++ b/examples/Demo/App/Store.swift
+@@ -54,6 +54,6 @@
+     nonisolated static func library(_ count: Int) -> [Book] {
+         let nouns = ["River", "Lantern", "Harbor", "Orchard", "Glacier", "Compass", "Meadow", "Signal"]
+         let people = ["A. Moss", "B. Reed", "C. Vale", "D. Finch"]
+-        return (0..<max(count, 0)).map { Book(id: $0, title: "The \(nouns[$0 % nouns.count]) \($0 + 1)", author: people[$0 % people.count]) }
++        return (0..<max(count, 0)).map { Book(id: $0, title: "The \(nouns[$0 % nouns.count]) \($0)", author: people[$0 % people.count]) }
+     }
+ }

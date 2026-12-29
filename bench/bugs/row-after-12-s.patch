@@ -1,0 +1,31 @@
+# the version is there only after 12 s, and the test waits 5; expected: fails SettingsUITests/testAbout
+diff --git a/examples/Demo/App/Views.swift b/examples/Demo/App/Views.swift
+--- a/examples/Demo/App/Views.swift
++++ b/examples/Demo/App/Views.swift
+@@ -103,10 +103,25 @@
+         NavigationStack {
+             Form {
+                 Toggle("Show authors", isOn: $store.showsAuthors).accessibilityIdentifier("showAuthors")
+-                NavigationLink("About") { Text("Demo 1.0").accessibilityIdentifier("version").navigationTitle("About") }
++                NavigationLink("About") { AboutView() }
+                     .accessibilityIdentifier("about")
+             }
+             .navigationTitle("Settings")
+         }
+     }
+ }
++
++private struct AboutView: View {
++    @State private var version: String?
++
++    var body: some View {
++        List {
++            if let version { Text(version).accessibilityIdentifier("version") }
++        }
++        .navigationTitle("About")
++        .task {
++            try? await Task.sleep(for: .seconds(12))
++            version = "Demo 1.0"
++        }
++    }
++}

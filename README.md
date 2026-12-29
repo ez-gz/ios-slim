@@ -16,12 +16,14 @@ side is the fourth bar: animations are off, and the app resets itself instead of
   the app. They cut the waiting that XCTest does between two steps.
 - **For the fourth,** put `{"animations": "off"}` into `.ios-slim.json` and [one file](kit/SlimReset.swift) into your app, and write a function that
   clears what the app remembers. What that misses leaks into the next test. In a release build the file does nothing.
+- **It still finds the bugs.** Of [11 planted in the demo](docs/evidence.md#does-it-find-the-same-bugs), it found 10, and Xcode's timing 11. The
+  other is a button whose first tap does nothing: ios-slim taps again, says so in its report, and the test passes.
 - **A few tests may need a fix.** One that reads `.exists`, `.label` or `.count` right after a tap can fail here, because the tap returns sooner. It
   needs a `waitForExistence`.
 
-The fourth bar is 6 times as fast as Xcode on one simulator, and [2.6 times on GitHub's Macs](docs/evidence.md#another-mac-githubs) with their 3
-cores. It is one small SwiftUI app, though: tests that wait little gain less, and nobody has timed UIKit, React Native or Flutter. [How it was
-measured, and what is not proven](docs/evidence.md).
+On one simulator that is 1.7 times as fast as Xcode with nothing changed, and 6 times with both changes. On [GitHub's
+Macs](docs/evidence.md#another-mac-githubs), with their 3 cores, it is 1.2 and 2.6 times. It is one small SwiftUI app, though: tests that wait little
+gain less, and nobody has timed UIKit, React Native or Flutter. [How it was measured, and what is not proven](docs/evidence.md).
 
 ## Set it up
 
@@ -39,8 +41,8 @@ Or do it yourself. There are no packages, no server and no `sudo`:
 ```sh
 git clone https://github.com/ez-gz/ios-slim ~/ios-slim
 cd /path/to/your/app              # the folder with the Xcode project or workspace
-~/ios-slim/bin/ios-slim test
-~/ios-slim/bin/ios-slim install   # to keep it: puts `ios-slim` on your PATH and tells your agents. Again after a git pull
+~/ios-slim/bin/ios-slim test      # the first run also makes its simulators and checks them: time the next
+~/ios-slim/bin/ios-slim install   # to keep it: links the command and tells your agents. Again after a git pull
 ```
 
 With several schemes it takes the one named like the project, or asks which. If something is missing, a message says which line `.ios-slim.json`
@@ -59,7 +61,8 @@ ios-slim run -- ./my-tests.sh            # lends any other tool a simulator, its
 ios-slim                                 # who has which simulator, and who waits
 ```
 
-It runs XCTest, XCUITest and Swift Testing. When a test fails, your agent sees this, and the text file lists what was on the screen:
+It runs XCTest, XCUITest and Swift Testing; only XCUITests get faster. When a UI test fails, your agent sees this, and the
+text file lists what was on the screen:
 
 ```
 FAILED DemoUITests/BrowseUITests/testBooksLoad (0.3 s)
@@ -89,7 +92,7 @@ and a tap that the app says was lost is made again. The report names both.
 
 | You have | Use |
 |---|---|
-| One long suite, one person, enough memory | `xcodebuild -parallel-testing-enabled YES`: nothing to install, try it first |
+| One long suite, one person, enough memory | `xcodebuild test -parallel-testing-enabled YES`: nothing to install, try it first |
 | Agents that only need a simulator each, or several Macs, or Android | [Simlock](https://github.com/callstackincubator/simlock) |
 | Too little memory, and your own way of running tests | [simslim](https://github.com/MobAI-App/simslim) |
 | One suite over several Macs you own | [Marathon](https://github.com/MarathonLabs/marathon) or [Mendoza](https://github.com/Subito-it/Mendoza) |
@@ -97,12 +100,14 @@ and a tap that the app says was lost is made again. The report names both.
 
 ## What it does to your Mac
 
-- **Loads two libraries** into the app and the test runner while tests run. They replace private methods of XCTest and UIKit, and four
-  functions of the Swift runtime and the system's loader, so a new Xcode can break a part. That part is then left out
-  and named. What you build and ship doesn't contain them.
-- **Makes simulators** called `ios-slim 1`, `ios-slim 2` and so on, and leaves yours alone. They shut down half an hour after the last run.
+- **Loads two libraries** into the app and the test runner while tests run. They replace private methods of XCTest and UIKit, a few of other Apple
+  frameworks, and four functions of the Swift runtime and the system's loader, so a new Xcode can break a part. That part is then left out and named.
+  What you build and ship doesn't contain them.
+- **Makes simulators** called `ios-slim 1`, `ios-slim 2` and so on. It knows them by their names and leaves all
+  others alone. They shut down half an hour after the last run.
 - **Tells your agents,** in every project on this Mac, so that they share the simulators. `install` copies a
-  [skill](skills/ios-simulator-tests/SKILL.md) to `~/.agents/skills` and `~/.claude/skills`, and links the command into `~/.local/bin`.
+  [skill](skills/ios-simulator-tests/SKILL.md) to `~/.agents/skills` and, if `~/.claude` exists, `~/.claude/skills`. It links the command into
+  `~/.local/bin`.
 - **Writes** to `.ios-slim/` in your project (ignored by git), `~/.cache/ios-slim` and `/tmp`.
 - **Keeps the Mac awake** while tests run, and stops a test run if memory gets very short or the screen stops answering.
 
