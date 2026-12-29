@@ -4,7 +4,7 @@ For a coding agent, in somebody's iOS project. Follow the steps in order. At the
 here, and has the times that show it.
 
 **Ask the person before you** change the app or its tests, edit their shell's files, download an iOS runtime, use `sudo`, or commit.
-Everything else here is part of the setup. Leave CI as it is.
+Everything else here is part of the setup, also `~/.cache/ios-slim/config.json`. Leave CI as it is.
 
 ## 1. Is it for this project?
 
@@ -16,8 +16,8 @@ Search the project's Swift and Objective-C files, without `Pods`, for `XCUIAppli
 
 ## 2. Get it
 
-First see what is there already, and note it for [Undo](#undo): `command -v ios-slim`, a clone, `~/.cache/ios-slim/config.json`, and `.ios-slim.json`
-in the project.
+First see what is there already, and note it for [Undo](#undo): `command -v ios-slim`, a clone, `~/.cache/ios-slim/config.json`, and in the project
+`.ios-slim.json` and `.ios-slim/`.
 
 If `command -v ios-slim` finds it, only run `ios-slim doctor`. Otherwise run these. Leave out the first if you have a clone already, and use its path
 in the second. A clone inside the project has to move out of it first. Run them, and everything after them, outside your sandbox: ios-slim needs
@@ -76,7 +76,7 @@ Run all three, one after the other, and then all three once more:
 
 ```
 ios-slim test Target/Class --without all
-ios-slim test Target/Class
+ios-slim test Target/Class --animations on
 ios-slim test Target/Class --animations off
 ```
 
@@ -106,13 +106,15 @@ ios-slim test
 ios-slim test --failed --without all,slim
 ```
 
-The second only if something failed. What fails there too is not ios-slim's doing. What passes there has one of two causes, as a rule.
+The second only if something failed. What fails there too is not ios-slim's doing. What passes there has one of these causes, as a rule.
 Ask before you change a test:
 
 - **It reads `.exists`, `.label` or `.count` right after a wait or a tap.** Those return sooner now, before the rest of the screen is there. Keep
   ios-slim's parts and the animations setting as they are, and wait for each element:
   `XCTAssertTrue(app.buttons["save"].waitForExistence(timeout: 10))`.
 - **It needs what an earlier test left behind.** Let it make its own.
+- **It passes with `--animations on`:** it is about an animation. **With `--lanes 1`:** [tests share something](#6-one-backend-for-all-tests).
+  **With `--without slim`:** it needs [a service that is off](troubleshooting.md#a-test-fails).
 
 For anything else see [A test fails](troubleshooting.md#a-test-fails). After a fix run `ios-slim test --failed`. A run is stopped after 35 minutes. If
 the suite takes longer, raise `"timeout"`, in seconds.
@@ -224,7 +226,7 @@ derived data. These flags skip checks when listing schemes and building. Review 
 Say that ios-slim isn't worth it here, with the reason and the numbers you have, and [undo what you did](#undo), if
 
 - the project has no UI tests of Xcode's, or hardly any;
-- after two runs of each kind [it is a tie](#5-compare), or ios-slim is slower;
+- [the comparison](#5-compare) says stop: ios-slim is slower, or it is a tie and there is nothing to share simulators between;
 - a class passes with `--without all,slim`, fails without it, and leaving out one part doesn't help;
 - the project needs code coverage, the `.xcresult` or a real device from these runs;
 - `ios-slim doctor` can't get to exit 0, or the Mac has an Intel processor.
@@ -241,5 +243,5 @@ Remove only what you made in this setup. A file that was there before gets its o
 used ios-slim here before.
 
 **On the Mac:** if ios-slim was installed before you came, leave it, its clone and its `config.json` alone. If you brought it, and no other project
-uses it by now, run `ios-slim uninstall`, or `~/ios-slim/bin/ios-slim uninstall` if you only tried it: it removes the simulators it made, the command, the skill and its files. Then delete the clone, the line in
-`~/.zshenv` and `~/.cache/ios-slim/config.json`, each only if you made it.
+uses it by now, run `ios-slim uninstall`, or `~/ios-slim/bin/ios-slim uninstall` if you only tried it: it removes the simulators it made, the command,
+the skill and its files. Then delete the clone, the line in `~/.zshenv` and `~/.cache/ios-slim/config.json`, each only if you made it.
