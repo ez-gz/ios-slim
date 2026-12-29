@@ -11,8 +11,13 @@ something faster, look in [docs/lessons.md](docs/lessons.md) whether it was trie
 | `bin/ios-slim` | Starts `ios_slim/cli.py` |
 | `ios_slim/core.py` | Who gets which simulator. Pure: no clock, files or processes |
 | `ios_slim/queue.py` | State file, lock, waiting |
-| `ios_slim/runner.py` | `ios-slim test`: build, share classes, watch, report |
-| `ios_slim/xclog.py` | Reads an `xcodebuild` log. Pure |
+| `ios_slim/runner.py` | `ios-slim test` options, checkout lock, class order, lane assignments and final line |
+| `ios_slim/build.py` | Fingerprints, build turn, project and library builds, speed library check |
+| `ios_slim/xctestrun.py` | Reads targets, selects tests and writes each lane's copy of the test plan |
+| `ios_slim/backend.py` | Runs `lane.up`, answers `request` and schedules `lane.down` |
+| `ios_slim/lane.py` | Runs and watches one lane's tests, including retries after a stall |
+| `ios_slim/xclog.py` | Parses and combines `xcodebuild` logs. Pure |
+| `ios_slim/report.py` | Progress, verdict, `result.json`, `junit.xml`, class times and failures for `--failed` |
 | `ios_slim/slim.py`, `machine.py` | iOS services; how strained the Mac is |
 | `ios_slim/child.py` | Ends a command when its caller goes |
 | `ios_slim/config.py` | Every setting, with its default |
@@ -22,6 +27,9 @@ something faster, look in [docs/lessons.md](docs/lessons.md) whether it was trie
 | `examples/Demo` | An ordinary app with ordinary UI tests |
 | `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `compare.py`, `where.py` read the logs |
 | `tests/` | Of everything in Python, with a stand-in for `xcodebuild`. No simulator, about a minute |
+| To add a setting | Set the default and check its value in `ios_slim/config.py`. Test in `tests/test_config.py` |
+| To add a faster part in the app | Start it in `inject/app/Start.swift`. Map its name in `ios_slim/xctestrun.py` (`PARTS`). Check `test_the_parts_that_are_left_out` in `tests/test_xctestrun.py` |
+| To read a new kind of log line | Start at `Log.line` in `ios_slim/xclog.py`. Test in `tests/test_xclog.py` |
 
 ## Rules
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""How strained this Mac really is.
+"""Measure the Mac for the queue and doctor, and guard each test run for runner.py.
+Never stop a run on load average alone.
 
   machine.py                                 one reading, as JSON
   machine.py --check [--idle N] [--free N]   say why another simulator should not start now: exit 1 if the Mac is busy,

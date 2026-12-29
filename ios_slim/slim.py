@@ -79,7 +79,7 @@ def labels(keep=()):
 def needs(app):
     """The groups an app needs, by the frameworks its binaries load."""
     found = set()
-    for folder in [app] + [os.path.join(app, "Frameworks", f) for f in _list(app + "/Frameworks")]:
+    for folder in [app] + [os.path.join(app, "Frameworks", f) for f in config.list_dir(app + "/Frameworks")]:
         name = os.path.splitext(os.path.basename(folder))[0]
         with contextlib.suppress(OSError, ValueError, plistlib.InvalidFileException):
             with open(folder + "/Info.plist", "rb") as f:
@@ -88,15 +88,9 @@ def needs(app):
             if os.path.isfile(binary):
                 out = subprocess.run(["otool", "-L", binary], capture_output=True, text=True).stdout
                 found |= {FRAMEWORKS[f] for f in re.findall(r"/(\w+)\.framework/", out) if f in FRAMEWORKS}
-    if any(name.endswith(".appex") for name in _list(app + "/PlugIns")):
+    if any(name.endswith(".appex") for name in config.list_dir(app + "/PlugIns")):
         found.add("widgets")
     return sorted(found)
-
-
-def _list(folder):
-    with contextlib.suppress(OSError):
-        return os.listdir(folder)
-    return []
 
 
 simctl = functools.partial(queue.simctl, timeout=600, check=False)

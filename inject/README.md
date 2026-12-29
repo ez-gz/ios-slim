@@ -7,7 +7,7 @@ part does and what it gains. The comment at the top of a file says why it is nee
 
 1. **Choose the side.** What only the app knows goes in `app/`, what changes XCTest in `runner/`. Both libraries get `Shared.swift`. `build.sh`
    finds a new Swift file by itself; a C or Objective-C file has to be named there.
-2. **Give it an off switch.** Its `Start.swift` starts it if `Shared.has("name")`, and `PARTS` in `ios_slim/runner.py` says which `--without`
+2. **Give it an off switch.** Its `Start.swift` starts it if `Shared.has("name")`, and `PARTS` in `ios_slim/xctestrun.py` says which `--without`
    turns that name off. Use an existing one if you can. If one side waits for a signal from the other, both go off together. In the
    runner, start it before `Costs.install()`, which times what it finds. What is in `speed/` runs before Swift does, and reads the switch itself.
 3. **Check before you replace.** `Shared.method`, or `slim_method` in C, returns a method only if its types are the ones you saw. They say

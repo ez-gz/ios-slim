@@ -62,3 +62,47 @@ class Sandbox(unittest.TestCase):
             p.stdout.close()
         self.addCleanup(cleanup)
         return p
+
+
+@mac
+class Command(Sandbox):
+    THREE = r"""not run \(three simulators did not come up: fix what the lines above say\. If it isn't lane\.up, run "ios-slim doctor", and don't start again until it exits 0\.\)"""
+
+    def setUp(self):
+        super().setUp()
+        self.work = self.project / ".ios-slim"
+        self.settings(project="Sample.xcodeproj", scheme="Sample", without=["speed"], timeout=6)
+        (self.bin / "machine.py").write_text("raise SystemExit(1)\n")   # 0 says that it stopped the run
+        self.tool("git", "exit 1")
+        self.tool("caffeinate", "exit 0")
+        self.tool("xcrun", """echo '{"devices":{}}'""")
+        self.tool("xcodebuild", '[ "$1" = -version ] || exit 2; echo Fake')
+
+    def settings(self, **more):
+        path = self.project / ".ios-slim.json"
+        path.write_text(json.dumps({**json.loads(path.read_text()), **more}))
+
+    def launch(self, scenario, *args, lanes=1, **env):
+        return self.start(ROOT / "tests" / "fake_xcodebuild.py", "test", "--lanes", str(lanes), *args,
+                          SCENARIO=scenario, PYTHONPATH=str(ROOT), **env)
+
+    def ends(self, p, code, line):
+        """The exit code and the whole last line, a regular expression. All it said."""
+        out, _ = p.communicate(timeout=10)
+        self.assertEqual(p.returncode, code, out)
+        self.assertRegex(out.splitlines()[-1], f"^RESULT: {line}$")
+        self.assertEqual(out.count("RESULT: "), 1, out)
+        return out
+
+    def finish(self, p, code=0):
+        out = self.ends(p, code, "failed" if code else "passed")
+        folder, = (self.work / "runs").glob(f"*-{p.pid}")
+        result = json.loads((folder / "result.json").read_text())
+        self.assertEqual(result["ok"], code == 0, out)
+        return result, out
+
+    def failures(self):
+        return (self.work / "failed").read_text().split()
+
+    def calls(self):
+        return [json.loads(line) for line in (self.home / "calls").read_text().splitlines()]

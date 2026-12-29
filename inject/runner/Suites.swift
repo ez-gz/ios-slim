@@ -214,7 +214,7 @@ final class Observer: NSObject, XCTestObservation {
 
     func testCase(_ testCase: XCTestCase, didRecord issue: XCTIssue) {
         guard Thread.isMainThread, let folder = Shared.environment["IOS_SLIM_FAILURES"], recorded.insert(testCase.name).inserted else { return }
-        // Letters of every alphabet stay, or two tests may get one file. The same in ios_slim/runner.py, `file_name`.
+        // Letters of every alphabet stay, or two tests may get one file. The same in ios_slim/lane.py, `file_name`.
         let stem = testCase.name.replacingOccurrences(of: "[^A-Za-z0-9\\u0080-\\U0010FFFF]+", with: "_", options: .regularExpression)
             .trimmingCharacters(in: ["_"])
         let base = URL(fileURLWithPath: folder).appendingPathComponent(stem)

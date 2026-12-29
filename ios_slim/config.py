@@ -2,14 +2,17 @@
 
 ~/.cache/ios-slim/config.json (IOS_SLIM_HOME moves the folder): this Mac.
 .ios-slim.json in a project: how to build and test it. Without one, `ios-slim test` works out what it can and says what it can't.
+Never trust one found above the caller's folder unless the caller owns it: its commands are run.
 """
-import contextlib, glob, json, os, shlex, stat, subprocess
+import contextlib, glob, hashlib, json, os, shlex, stat, subprocess
 
 from .machine import HOME, sysctl_int
 
 SCRATCH = f"/tmp/ios-slim-{os.getuid()}"
 FILE = ".ios-slim.json"
 ISSUES = "https://github.com/ez-gz/ios-slim/issues"
+
+QUIET = 60    # seconds without a word after which a run says how far it is: a caller may take silence for a hang
 
 MAC = {
     "lanes": None,          # how many simulators are set up at most (None: by cores and memory); how many are busy is up to the Mac
@@ -136,6 +139,20 @@ def session():
         if os.environ.get(name):
             return os.environ[name]
     return os.getcwd()
+
+
+def list_dir(folder):
+    with contextlib.suppress(OSError):
+        return os.listdir(folder)
+    return []
+
+
+def project_key(root):
+    """The same for every checkout of a project, so a new one knows how long its tests take."""
+    out = subprocess.run(["git", "rev-parse", "--git-common-dir", "--show-prefix"], cwd=root, capture_output=True, text=True)
+    common, _, prefix = out.stdout.partition("\n")
+    at = os.path.realpath(os.path.join(root, common)) + "/" + prefix.strip() if out.returncode == 0 else os.path.realpath(root)
+    return hashlib.sha256(at.encode()).hexdigest()[:12]
 
 
 def project():

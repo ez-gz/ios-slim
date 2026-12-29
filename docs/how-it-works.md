@@ -66,20 +66,20 @@ nothing](lessons.md#signals-that-mislead).
 
 ## The runner
 
-**Build.** If no file in the git repository, setting or Xcode version changed, it goes straight to the tests. Otherwise it takes the `build` turn. Lanes
+**Build** (`ios_slim/build.py`). If no file in the git repository, setting or Xcode version changed, it goes straight to the tests. Otherwise it takes the `build` turn. Lanes
 are asked for after the build, so a build never holds a simulator. A checkout has one run at a time: a second build would replace
 the app under test.
 
-**Share.** Each lane gets the whole list of classes and takes the next one when it is free. A run asks for one lane per 45 s of
+**Share** (`ios_slim/runner.py`). Each lane gets the whole list of classes and takes the next one when it is free. A run asks for one lane per 45 s of
 tests, because starting one costs about 15 s, or per 25 s when tests are shared. The first run of a suite, whose length nobody
 knows, asks for all. Unit tests go to the first lane.
 
-**Stall.** It reads the log as it grows. Silence of 20 s while XCTest waits for the app to be idle, or of 30 s inside a UI test
+**Stall** (`ios_slim/lane.py`, `xclog.py`). It reads the log as it grows. Silence of 20 s while XCTest waits for the app to be idle, or of 30 s inside a UI test
 (`"silence"`; the first limit is two thirds of it), is a stall. A unit test may be silent for its `"allowance"` (180 s) and 30 s more.
 ios-slim takes a picture, and the test gets one more try, which the report names. Not if it had already failed, with `--repeat`, or in a
 test plan with several configurations: what passed in one of them would be left out of the others.
 
-**Verdict.** It comes from each test's own line, [never from the last summary](lessons.md#signals-that-mislead). The run fails if
+**Verdict** (`ios_slim/report.py`). It comes from each test's own line, [never from the last summary](lessons.md#signals-that-mislead). The run fails if
 
 - a test failed, crashed, or started and never ended;
 - a class ran only partly or not at all. The library in the runner first says every class and its number of tests, and these are
@@ -151,10 +151,10 @@ says otherwise.
 | [As many simulators as fit](#as-many-simulators-as-fit) | 638 s on two, 398 s on four | One run each way; three other savings came with it | `ios_slim/core.py`, `queue.py`, `machine.py` | `--lanes 1` |
 | [One list of classes](#one-list-of-classes) | Lanes end 11 s apart, was up to 60 s | One run | `inject/runner/Suites.swift` | `--lanes 1` |
 | [Help with the last classes](#help-with-the-last-classes) | Two classes 114 to 81 s; demo 36 to 32 s | One run each way; three each way | `inject/runner/Suites.swift` | off unless `--share tests` |
-| [No log stream, no film](#no-log-stream-no-film) | 155 to 135 s | One run each way; the film not measured | `ios_slim/runner.py` | `all` |
-| [Starting and ending at once](#starting-and-ending-at-once) | ~15 s at the start, 15 to 30 s at the end | Read from one run, not timed apart | `ios_slim/slim.py`, `runner.py` | – |
+| [No log stream, no film](#no-log-stream-no-film) | 155 to 135 s | One run each way; the film not measured | `ios_slim/xctestrun.py` | `all` |
+| [Starting and ending at once](#starting-and-ending-at-once) | ~15 s at the start, 15 to 30 s at the end | Read from one run, not timed apart | `ios_slim/slim.py`, `lane.py` | – |
 | [Stalls end early](#stalls-end-early) | A stall costs ~20 s, was up to 180 s | Limit checked against 2,489 healthy waits | `ios_slim/xclog.py` | – |
-| [Watching without small programs](#watching-without-small-programs) | ~160 process starts a second to none | Counted; CPU not measured | `ios_slim/runner.py`, `queue.py` | – |
+| [Watching without small programs](#watching-without-small-programs) | ~160 process starts a second to none | Counted; CPU not measured | `ios_slim/lane.py`, `queue.py` | – |
 | [Nothing for Spotlight](#nothing-for-spotlight) | Less work beside the tests | Not measured | `ios_slim/runner.py` | – |
 | **The test process** | | | | |
 | [Waits that look when the screen changes](#waits-that-look-when-the-screen-changes) | 187 to 177 s, against a wait that already looked every 0.1 s | One run each way, 15 tests | `inject/runner/Waits.swift`, `inject/app/Changes.swift` | `waits` |
@@ -174,14 +174,14 @@ says otherwise.
 | [Cheaper looks at the screen](#cheaper-looks-at-the-screen) | 35 to 24.5 ms a look | One measurement | `inject/speed/looks.m` | `speed` |
 | [A cheap search of libraries](#a-cheap-search-of-libraries) | 0.76 to 0.002 ms a repeated search | One measurement | `inject/app/Libraries.swift` | `speed` |
 | **The build** | | | | |
-| [No build when nothing changed](#no-build-when-nothing-changed) | ~14 s and ~5 s a run | One measurement each | `ios_slim/runner.py` | – |
-| [One build at a time, outside the lanes](#one-build-at-a-time-outside-the-lanes) | A build (~53 s) holds no simulator | Not measured | `ios_slim/runner.py`, `queue.py` | – |
-| [A compile cache for all checkouts](#a-compile-cache-for-all-checkouts) | A new checkout's first build 124 to 58 s | One measurement, one project | `ios_slim/runner.py` | off unless `"compileCache"` |
+| [No build when nothing changed](#no-build-when-nothing-changed) | ~14 s and ~5 s a run | One measurement each | `ios_slim/build.py` | – |
+| [One build at a time, outside the lanes](#one-build-at-a-time-outside-the-lanes) | A build (~53 s) holds no simulator | Not measured | `ios_slim/build.py`, `queue.py` | – |
+| [A compile cache for all checkouts](#a-compile-cache-for-all-checkouts) | A new checkout's first build 124 to 58 s | One measurement, one project | `ios_slim/build.py` | off unless `"compileCache"` |
 | **The project's side** | | | | |
 | [Starting over instead of launching](#starting-over-instead-of-launching) | ~5.3 s a test; demo 90 to 24 s | Four runs each way | `kit/SlimReset.swift`, both `Session.swift` | `session` |
 | [Animations off](#animations-off) | Demo 105 to 90 s; 42 to 26 s when it starts over | Four each way; two each way | `inject/app/Start.swift` | off unless `--animations off` |
-| [Work on the Mac, asked for by a test](#work-on-the-mac-asked-for-by-a-test) | ~20 s a class to ~0.3 s | One look each | `kit/SlimHost.swift`, `ios_slim/runner.py` | leave out `"request"` |
-| [A backend for each lane, kept warm](#a-backend-for-each-lane-kept-warm) | 33 to 40 s a run to 6 s | Before and after, that project's own script | `ios_slim/runner.py` | leave out `"lane"` |
+| [Work on the Mac, asked for by a test](#work-on-the-mac-asked-for-by-a-test) | ~20 s a class to ~0.3 s | One look each | `kit/SlimHost.swift`, `ios_slim/backend.py` | leave out `"request"` |
+| [A backend for each lane, kept warm](#a-backend-for-each-lane-kept-warm) | 33 to 40 s a run to 6 s | Before and after, that project's own script | `ios_slim/backend.py` | leave out `"lane"` |
 
 **`taps` leaves out the fast waits too.** They return as soon as an element is there, when it may still be sliding into place.
 Without the part that then lets the screen settle, the next tap is lost.

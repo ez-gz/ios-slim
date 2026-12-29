@@ -4,7 +4,7 @@ from contextlib import redirect_stdout
 from threading import Barrier
 from unittest.mock import patch
 
-from ios_slim import cli, machine, queue, runner
+from ios_slim import build, cli, machine, queue
 from support import ROOT, Sandbox
 
 
@@ -25,7 +25,7 @@ class Guards(Sandbox):
         for idle, free, code, why in [(8, 20, 0, "would open"), (7, 20, 0, "need 8%"), (8, 19, 0, "need 20%"),
                                       (8, 9, 1, "need 10%")]:
             with self.subTest(idle=idle, free=free), patch.object(machine, "reading", return_value=self.reading(cpu_idle=idle, mem_free=free)), \
-                    patch.object(runner, "libraries", return_value=None), redirect_stdout(io.StringIO()) as out:
+                    patch.object(build, "libraries", return_value=None), redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(cli.doctor(), code)
                 text = out.getvalue()
                 self.assertIn(why, text)
@@ -64,7 +64,7 @@ class Guards(Sandbox):
         os.environ["IOS_SLIM_MEMORY"] = "12"
         job = queue.join(os.getpid(), 1, "testing")
         queue.ready(job, "1")
-        with patch.object(runner, "libraries", return_value="built"), patch.object(machine, "reading") as read:
+        with patch.object(build, "libraries", return_value="built"), patch.object(machine, "reading") as read:
             read.return_value = self.reading()
             with redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(cli.doctor(), 0)

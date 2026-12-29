@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""child.py PID COMMAND...: runs COMMAND, and stops it when process PID goes, even by `kill -9`. Without it a killed run leaves
-its xcodebuild working on a simulator the queue has already lent to somebody else."""
+"""child.py PID COMMAND...: runs COMMAND, and stops it with all it started when process PID goes, even by `kill -9`.
+Without it a killed run leaves its xcodebuild working on a simulator the queue has already lent to somebody else."""
 import os, select, signal, subprocess, sys, time
 
 
@@ -22,6 +22,11 @@ def run(command, timeout=None, **kw):
         if isinstance(error, subprocess.TimeoutExpired):
             raise RuntimeError(f"it took longer than {timeout} s") from None
         raise
+
+
+def shell(command, **kw):
+    """Its exit code."""
+    return run(["/bin/bash", "-c", command], **kw)[0]
 
 
 def main():

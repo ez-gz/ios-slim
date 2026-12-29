@@ -10,7 +10,7 @@ enum Shared {
     static let folder = "/tmp/ios-slim-\(getuid())/\(device)"
 
     /// The parts to leave out, to rule one out when a test misbehaves. `ios-slim test --without` has fewer and larger ones
-    /// (`PARTS` in ios_slim/runner.py says which of these each stands for).
+    /// (`PARTS` in ios_slim/xctestrun.py says which of these each stands for).
     private static let without = Set((environment["IOS_SLIM_WITHOUT"] ?? "").split(separator: ",").map(String.init))
     static func has(_ part: String) -> Bool { !without.contains(part) }
 

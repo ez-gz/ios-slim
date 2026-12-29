@@ -1,4 +1,5 @@
-"""What an xcodebuild test log says. Pure: text in, answers out."""
+"""Parse test output for lane.py and the benchmarks, and combine logs for report.py.
+Keep this pure. Never infer a test passed from a summary."""
 import re
 
 OVER = re.compile(r"^\*\* (BUILD FAILED|TEST (EXECUTE )?(SUCCEEDED|FAILED)) \*\*( \[[0-9.]+ sec\])?$")   # Xcode can be set to add the time
@@ -121,22 +122,7 @@ class Log:
                 self.state[name] = "failed"   # with --repeat a later round may pass
                 self.errors.setdefault(name, []).append("the test runner or the app crashed here; reports: ~/Library/Logs/DiagnosticReports")
         elif line.startswith("ios-slim: "):
-            if EVIDENCE.match(line) and self.test:
-                self.evidence[self.test] = EVIDENCE.match(line)[1]
-            elif CLASS.match(line):
-                m = CLASS.match(line)
-                self.classes[m[1]] = max(int(m[2]), self.classes.get(m[1], 0))   # after a stall it is told fewer
-                self.loaded = True
-            elif line == "ios-slim: loaded into the test runner":
-                self.loaded = True
-            elif line.startswith("ios-slim: lost tap, "):
-                self.lost.append((self.test or "?", line.partition(", ")[2]))
-            elif line == "ios-slim: gave way":
-                self.gave_way = True
-            elif line == "ios-slim: can't share classes":
-                self.unshared = True
-            elif line == "ios-slim: can't change the order of tests":
-                self.unordered = True
+            self.library_line(line)
         elif line.startswith("costs: "):
             for part in line[7:].split("; "):
                 m = re.match(r"(.+) (\d+) ([0-9.]+)$", part)
@@ -147,27 +133,7 @@ class Log:
             m = ERROR.match(line)
             self.errors.setdefault(self.name(m, 2, 3, 4), []).append(f"{m[1]}: {m[5]}")
         elif line[:1] > "\x7f":
-            if SWIFT_ISSUE.match(line):
-                m = SWIFT_ISSUE.match(line)
-                self.errors.setdefault(plain(m[1]), []).append(f"{m[2]}: {m[3]}")
-            elif SWIFT.match(line):
-                m = SWIFT.match(line)
-                name = plain(m[1])
-                if not m[5]:   # a skipped one never says that it started
-                    self.open[name] = self.open.get(name, 0) + (1 if m[2] else -1)
-                    if self.open[name] <= 0:
-                        del self.open[name]
-                if m[3] == "failed" or self.state.get(name) != "failed":   # two suites may have a test of the same name
-                    self.state[name] = "failed" if m[3] == "failed" else "started" if name in self.open else m[3] or m[5]
-                if not m[2]:
-                    self.seconds[name] = self.seconds.get(name, 0) + float(m[4] or 0)
-                    self.round(name, m[3] == "failed")
-            elif SWIFT_SUITE.match(line):
-                self.swift_suites.add(plain(SWIFT_SUITE.match(line)[1]))
-            elif SWIFT_RUN.match(line):
-                m = SWIFT_RUN.match(line)
-                self.swift_failed |= m[2] == "failed"
-                self.swift_runs.append(int(m[1]))
+            self.swift_line(line)
         elif ALLOWANCE.match(line):
             name = self.name(ALLOWANCE.match(line), 1, 2, 3)
             self.errors.setdefault(name, []).append("took longer than a test may (`allowance` in .ios-slim.json)")
@@ -176,6 +142,47 @@ class Log:
         if OVER.match(line):
             self.over = True
             self.said_failed |= "FAILED" in line
+
+    def swift_line(self, line):
+        if SWIFT_ISSUE.match(line):
+            m = SWIFT_ISSUE.match(line)
+            self.errors.setdefault(plain(m[1]), []).append(f"{m[2]}: {m[3]}")
+        elif SWIFT.match(line):
+            m = SWIFT.match(line)
+            name = plain(m[1])
+            if not m[5]:   # a skipped one never says that it started
+                self.open[name] = self.open.get(name, 0) + (1 if m[2] else -1)
+                if self.open[name] <= 0:
+                    del self.open[name]
+            if m[3] == "failed" or self.state.get(name) != "failed":   # two suites may have a test of the same name
+                self.state[name] = "failed" if m[3] == "failed" else "started" if name in self.open else m[3] or m[5]
+            if not m[2]:
+                self.seconds[name] = self.seconds.get(name, 0) + float(m[4] or 0)
+                self.round(name, m[3] == "failed")
+        elif SWIFT_SUITE.match(line):
+            self.swift_suites.add(plain(SWIFT_SUITE.match(line)[1]))
+        elif SWIFT_RUN.match(line):
+            m = SWIFT_RUN.match(line)
+            self.swift_failed |= m[2] == "failed"
+            self.swift_runs.append(int(m[1]))
+
+    def library_line(self, line):
+        if EVIDENCE.match(line) and self.test:
+            self.evidence[self.test] = EVIDENCE.match(line)[1]
+        elif CLASS.match(line):
+            m = CLASS.match(line)
+            self.classes[m[1]] = max(int(m[2]), self.classes.get(m[1], 0))   # after a stall it is told fewer
+            self.loaded = True
+        elif line == "ios-slim: loaded into the test runner":
+            self.loaded = True
+        elif line.startswith("ios-slim: lost tap, "):
+            self.lost.append((self.test or "?", line.partition(", ")[2]))
+        elif line == "ios-slim: gave way":
+            self.gave_way = True
+        elif line == "ios-slim: can't share classes":
+            self.unshared = True
+        elif line == "ios-slim: can't change the order of tests":
+            self.unordered = True
 
     def cut(self):
         """The test runner has gone: nothing is running, and what comes next is a new one's."""
@@ -235,3 +242,57 @@ def build_errors(text):
         if re.match(r"^(/|\S+: )?.*\b(error|fatal error):", line) and line not in seen:
             seen.append(line)
     return seen
+
+
+def merged_state(logs):
+    """Every test's, over all lanes: one that failed anywhere has failed."""
+    merged = {}
+    for log in list(logs):
+        for name, s in list(log.state.items()):
+            if merged.get(name) != "failed":
+                merged[name] = s
+    return merged
+
+
+class Totals:
+    """One result per test across lanes and retries."""
+
+    def __init__(self, logs):
+        self.state = merged_state(logs)
+        self.seconds, self.errors, self.evidence = {}, {}, {}
+        self.costs, self.classes, self.rounds = {}, {}, {}
+        for log in logs:
+            for name, s in log.seconds.items():
+                self.seconds[name] = self.seconds.get(name, 0) + s
+            for name, more in log.rounds.items():
+                self.rounds[name] = [a + b for a, b in zip(more, self.rounds.get(name, (0, 0)))]
+            self.errors.update(log.errors)
+            self.evidence.update(log.evidence)
+            for name, count in log.classes.items():
+                self.classes[name] = max(count, self.classes.get(name, 0))
+            for name, (count, s) in log.costs.items():
+                n, total = self.costs.get(name, (0, 0.0))
+                self.costs[name] = (n + count, total + s)
+
+    def names(self, *states):
+        return sorted(name for name, state in self.state.items() if state in states)
+
+    def missing(self, plan, logs):
+        """(classes that ran only partly or not at all, tests asked for by name that never ran)"""
+        state = self.state
+        ran = {}
+        for name in state:
+            ran[name.rpartition("/")[0]] = ran.get(name.rpartition("/")[0], 0) + 1
+        missed = [f"{ran.get(n, 0)} of the {count} tests of {n}" for n, count in sorted(self.classes.items()) if ran.get(n, 0) < count]
+        short = {n for n in state if "/" not in n}
+        suites = {s for log in logs for s in log.swift_suites}
+
+        def seen(t):
+            if any(n == t or n.startswith(t + "/") for n in state):
+                return True
+            # Without the result bundle the log can still confirm a test or suite by its short name.
+            if not short or not plan.may_be_swift(t):
+                return False
+            return t in plan.swift or t.split("/")[-1] in (short if t.endswith(")") else suites)
+
+        return missed, [t for t in plan.args.tests if not seen(t)]
