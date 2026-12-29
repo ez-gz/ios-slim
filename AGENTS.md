@@ -29,12 +29,18 @@ name. Its decisions stand unless the task is to change them. Before you try to m
 | `kit/` | Files that users copy into their project. The demo compiles `SlimReset.swift` too |
 | `examples/Demo` | An ordinary app with ordinary UI tests |
 | `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `compare.py`, `where.py` read the logs |
-| `tests/` | Of everything in Python, with a stand-in for `xcodebuild`. No simulator, about a minute |
-| To add a setting | Default in `PROJECT` or `MAC`, check in `_check`, all in `ios_slim/config.py`. Test that in `tests/test_config.py`, and what it does in a run with `Command.settings` (`tests/support.py`) and `tests/fake_xcodebuild.py`. If it names tests, treat it like `skip` in `Plan` (`ios_slim/xctestrun.py`). If it changes the build, add it to `current` in `for_testing` (`ios_slim/build.py`). If its option can change which tests pass, add it to `args.trial` (`ios_slim/runner.py`) |
-| To add a faster part | Follow [Add a part](inject/README.md#add-a-part). It starts in `Start.swift` of `inject/app/` or `inject/runner/`, `PARTS` in `ios_slim/xctestrun.py` turns it off, and `test_the_parts_that_are_left_out` in `tests/test_xctestrun.py` checks that |
-| To time another call to XCTest | Add it to `install` in `inject/runner/Costs.swift`, with its Objective-C types. `--costs` turns it on and `ios_slim/xclog.py` reads any name |
-| To lend simulators to another test tool | `ios-slim run -- COMMAND` does that already. Only Xcode's tests go through `runner.py` |
-| To read a new kind of log line | Start at `Log.line` in `ios_slim/xclog.py`. Test in `tests/test_xclog.py` |
+| `tests/` | Of everything in Python, with a stand-in for `xcodebuild`. No simulator |
+
+## Where to start
+
+| To | Look at |
+|---|---|
+| Add an option to `ios-slim test`, or a line that it prints | `options` in `ios_slim/runner.py`; what is printed at the end is in `Results` (`ios_slim/report.py`). Add a mode to `tests/fake_xcodebuild.py` and check the output in `tests/test_report.py`. `docs/how-it-works.md` can wait |
+| Add a setting | Default in `PROJECT` or `MAC`, check in `_check`, all in `ios_slim/config.py`. Test that in `tests/test_config.py`, and what it does in a run with `Command.settings` (`tests/support.py`) and `tests/fake_xcodebuild.py`. If it names tests, treat it like `skip` in `Plan` (`ios_slim/xctestrun.py`). If it changes the build, add it to `current` in `for_testing` (`ios_slim/build.py`). If its option can change which tests pass, add it to `args.trial` (`ios_slim/runner.py`) |
+| Add a faster part | Follow [Add a part](inject/README.md#add-a-part). It starts in `Start.swift` of `inject/app/` or `inject/runner/`, `PARTS` in `ios_slim/xctestrun.py` turns it off, and `test_the_parts_that_are_left_out` in `tests/test_xctestrun.py` checks that |
+| Time another call to XCTest | Add it to `install` in `inject/runner/Costs.swift`, with its Objective-C types. `--costs` turns it on and `ios_slim/xclog.py` reads any name |
+| Lend simulators to another test tool | `ios-slim run -- COMMAND` does that already. Only Xcode's tests go through `runner.py` |
+| Read a new kind of log line | Start at `Log.line` in `ios_slim/xclog.py`. Test in `tests/test_xclog.py` |
 
 ## Rules
 
@@ -58,7 +64,8 @@ The Mac you are on may be running others' tests through the installed ios-slim. 
 
 ```sh
 export IOS_SLIM_HOME=$(mktemp -d); echo '{"name": "ios-slim-dev"}' > $IOS_SLIM_HOME/config.json
-/usr/bin/python3 -m unittest discover -s tests    # no simulator needed
+/usr/bin/python3 -m unittest discover -s tests    # no simulator needed, about two minutes
+/usr/bin/python3 -m unittest discover -s tests -p test_report.py    # one file
 bin/ios-slim test --help                           # safe, as is --help on every command
 ```
 

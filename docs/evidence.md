@@ -1,8 +1,8 @@
 # Evidence: what was measured, and how far to trust it
 
-For a skeptic, and for whoever adds a measurement. The comparison that matters most is first, then the same on [another
-Mac](#another-mac-githubs), [what is not proven](#what-is-not-proven), and the details. [How ios-slim works](how-it-works.md#every-technique) says
-what each part does.
+For a skeptic, and for whoever adds a measurement. The comparison that matters most is first, then the same on
+[another Mac](#another-mac-githubs), [what is not proven](#what-is-not-proven), and the details.
+[How ios-slim works](how-it-works.md#every-technique) says what each part does.
 
 - **Unless it says GitHub, a time is from one Mac:** M1 Max (8 fast and 2 slow cores), 32 GB, Xcode 27.3, iOS 27.2 simulators.
 - **One app was timed with this code,** the demo in `examples/Demo`. Times of the *private app* are from the older scripts that ios-slim grew out of,
@@ -13,6 +13,7 @@ what each part does.
 
 What somebody who installs ios-slim sees, from the command to the result. `bench/plain.sh 3` ran the demo's 13 UI tests and one unit test in every
 way, in turns, three times each on 2026-12-29, after one run each that doesn't count. The app was built already. All 14 passed in every run.
+The raw times are in `docs/measurements/`.
 
 | | Wall time | Average | |
 |---|---|---|---|
@@ -26,11 +27,11 @@ way, in turns, three times each on 2026-12-29, after one run each that doesn't c
 ios-slim with everything on 32, 33 and 32 s. In the first round no other tests ran.
 
 **Why so much?** A UI test mostly waits, and the demo's are typical: launch the app, look for something, tap, look again. Of the 194 s about 160 are
-the tests themselves, and ios-slim needs 23 for the same steps. The rest is Xcode's own start and end. Tests that wait little gain less.
+the tests themselves, and ios-slim needs 24 for the same steps. The rest is Xcode's own start and end. Tests that wait little gain less.
 
 **Xcode's parallel testing does better in a long suite.** Here it needed almost a minute to clone and boot its two simulators, in every run, and
-then about 100 s for the tests, against 160 on one. A suite of half an hour pays that minute only once. ios-slim keeps its simulators on between
-runs.
+then about 100 s for the tests, against 160 on one. `test-without-building` didn't help: 189, 206 and 182 s, one test failed in the second. A suite of
+half an hour pays that minute only once. ios-slim keeps its simulators on between runs.
 
 **Under load the gap grows.** While other projects kept the same Mac very busy (load average 250 to 380), three runs each took 266 s and 37 s on
 average, on 2026-12-28.
@@ -55,13 +56,18 @@ This leaves out what several simulators, slimming and skipped builds gain. Tests
 
 ## Another Mac: GitHub's
 
-GitHub's `macos-26` runner is a virtual Mac with 3 cores and 7 GB, with Xcode 26.6 and iOS 26.5. The same script, three rounds in turns on 2026-12-29,
-0 failed ([the log](https://github.com/ez-gz/ios-slim/actions/runs/52476724941)):
+GitHub's `macos-26` runner is a virtual Mac with 3 cores and 7 GB, with Xcode 26.6 and iOS 26.5. The same script ran there twice on 2026-12-29, three
+rounds each, 0 failed ([first log](https://github.com/ez-gz/ios-slim/actions/runs/52476724941), [second
+log](https://github.com/ez-gz/ios-slim/actions/runs/52485137798)):
 
 | | Wall time | Average | |
 |---|---|---|---|
-| `xcodebuild test` | 389, 251, 248 s | 296 s | |
-| `ios-slim test`, everything on | 94, 124, 104 s | 107 s | 2.8 times as fast |
+| `xcodebuild test` | 389, 251, 248, 330, 347, 250 s | 303 s | |
+| `ios-slim test`, nothing changed in the project | 351, 216, 178 s, only in the second | 248 s | 1.2 times as fast |
+| … with everything on | 94, 124, 104, 107, 139, 135 s | 117 s | 2.6 times |
+
+These machines vary a lot from minute to minute. With 3 cores much of the time is work, not waiting, and ios-slim saves mostly waiting. The large
+gain there is that the app is launched once.
 
 Every change to ios-slim runs there: its unit tests, the demo, and the check of the speed library against the Swift runtime, with 0 wrong in
 2,387,387 random pairs and 56,489 conformances. One part is left out, [a search](how-it-works.md#a-cheap-search-of-libraries) that iOS 26.5 doesn't
@@ -72,6 +78,7 @@ log](https://github.com/ez-gz/ios-slim/actions/runs/52468313714/job/162313611728
 
 - **That it is faster on a Mac, Xcode or iOS not named here,** or, with this code, in any app but the demo.
 - **What it gains in a large suite.** The private app's numbers are from the older scripts, not from this code.
+- **That it finds every bug that plain Xcode finds.** Nobody has compared them with bugs planted on purpose.
 - **How it compares with Xcode's own parallel testing in a long suite.** Measured only with the demo's 14 tests.
 - **What each part gains alone** over plain XCTest. `--without` makes it easy to measure; nobody has.
 - **That tests are less flaky, or more.** Nobody counted before and after.
@@ -86,8 +93,8 @@ log](https://github.com/ez-gz/ios-slim/actions/runs/52468313714/job/162313611728
 PROJECT=/path/to/app bench/run.sh 4 MyAppUITests
 ```
 
-It runs those tests the four ways of [the second table](#step-by-step-on-the-same-simulator), in turns, on one slim simulator, and compares them. On the demo a round takes ~7 minutes. Keep
-other heavy work off the Mac. The logs stay in `bench/results/<date>`.
+It runs those tests the four ways of [the second table](#step-by-step-on-the-same-simulator), in turns, on one slim simulator, and compares them. On
+the demo a round takes ~7 minutes. Keep other heavy work off the Mac. The logs stay in `bench/results/<date>`.
 
 - **`bench/compare.py BEFORE... -- AFTER...`** says whether a change is bigger than the noise (an exact Mann-Whitney test). It takes run folders or
   saved `xcodebuild` logs. Give it at least four runs a side, taken in turns. Its wall time is `seconds` in `result.json`, which begins when the run
@@ -104,7 +111,7 @@ other heavy work off the Mac. The logs stay in `bench/results/<date>`.
 | Services off | 208 processes, 9.0 GB | 113 processes, 3.8 GB | Once, with 68 services off, on a macOS with a memory bug |
 | Services off, macOS without the bug | not measured | 482 MB at boot, 850 MB after 3 min | Once |
 | Log service off | 2.2 of 10.9 s of service CPU a minute | 0 | Once |
-| Five services that restart | ~25 starts a minute, 0.15 core | 0 | Once, one simulator |
+| Five services that restart (the list has three of them now) | ~25 starts a minute, 0.15 core | 0 | Once, one simulator |
 | Stopping what comes back | ~30 s for a restart | not timed | Seen in every run before |
 | **The run** | | | |
 | Four simulators, not two | 638, 694 s | 386 to 527 s; 386 to 436 s without the first try | Suite, 2 runs and 6 runs |
@@ -117,6 +124,7 @@ other heavy work off the Mac. The logs stay in `bench/results/<date>`.
 | Fast waits | 187 s, looking every 0.1 s | 177 s | 15 tests, one run |
 | `exists` stops at the first match | 44 ms | 14 ms | Averages; 89 answers compared, all equal |
 | Stillness, and taps that end early | Suite 12:01; pauses 221 s | 10:32; pauses 94 s | Same 206 tests, one run |
+| Stillness at the tap point | 185 s settling | 96 s | [Private project, 353 UI tests](lessons.md#what-didnt-work), not this code |
 | Runner without accessibility | 5.5, 4.7, 5.0, 5.0, 5.0, 5.1 s to the first test; run 17.7 s | 2.7, 2.5, 2.5, 2.5, 2.5, 2.6 s; run 15.0 s | Demo, one class of 4 tests, 6 runs each in turns, busy Mac |
 | **The app process** | | | |
 | Swiped lists | Suite 9:45 (585 s) | 8:52 (532 s); the next three 541 to 555 s | Same 214 tests, one run. 30 to 44 s is the fairer figure |

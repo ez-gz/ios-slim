@@ -1,6 +1,6 @@
 # Contributing
 
-**Most wanted: times from other Macs and other apps.** Everything we know comes from one Mac, and one app timed with this code. "It gained
+**Most wanted: times from other Macs and other apps.** Almost everything we know comes from one Mac, and one app timed with this code. "It gained
 nothing here" is as useful as a good number. With ios-slim cloned to `~/ios-slim`, and the Mac otherwise quiet:
 
 ```sh
@@ -17,7 +17,7 @@ The run's folder, `.ios-slim/runs/<run>`, usually has the reason. Its logs and p
 
 ```sh
 export IOS_SLIM_HOME=$(mktemp -d); echo '{"name": "ios-slim-dev"}' > $IOS_SLIM_HOME/config.json
-/usr/bin/python3 -m unittest discover -s tests    # no simulator, about a minute
+/usr/bin/python3 -m unittest discover -s tests    # no simulator, about two minutes
 (cd examples/Demo && ../../bin/ios-slim test)      # the demo app
 bin/ios-slim uninstall                             # when you are done: deletes those simulators
 ```

@@ -54,7 +54,7 @@ def spread(values):
 
 
 def outcome(side, test):
-    states = [r.states().get(test) for r in side]
+    states = [row.get(test) for row in side]
     words = [(s or "not run") + ("" if n == len(side) else f" in {n} of {len(side)}")
              for s in ("passed", "failed", "skipped", None) for n in [states.count(s)] if n]
     return ", ".join(words[1:] if len(words) > 1 and words[0].startswith("passed") else words)
@@ -84,12 +84,13 @@ def main():
     before, after = runs.load_all(given[:cut]), runs.load_all(given[cut + 1:])
     both = before + after
     runs.same_names(both)
-    names = sorted({x.test for r in both for x in r.attempts})
+    n = len(before)
     states = [r.states() for r in both]
-    shared = [n for n in names if all(s.get(n) == "passed" for s in states)]
+    names = sorted(set().union(*states))
+    shared = [test for test in names if all(s.get(test) == "passed" for s in states)]
     print(f"before: {len(before)} run{'s' * (len(before) != 1)}, after: {len(after)} run{'s' * (len(after) != 1)}, "
           f"{len(shared)} tests passed in all of them")
-    changed = [(n, outcome(before, n), outcome(after, n)) for n in names]
+    changed = [(test, outcome(states[:n], test), outcome(states[n:], test)) for test in names]
     changed.sort(key=lambda c: "failed" not in c[1] + c[2])
     differ = [f"  {n}: before {x}; after {y}" for n, x, y in changed if x != y]
     if differ:
@@ -103,11 +104,9 @@ def main():
         print("The runs were not taken in turns: whatever else changed on the Mac in between is in the difference too")
     if not shared:
         raise SystemExit("nothing to compare")
-    times = {n: [] for n in shared}
-    for r in both:
-        for n in shared:
-            times[n].append(statistics.median(x.seconds for x in r.attempts if x.test == n and x.state == "passed"))
-    n = len(before)
+    times = {}
+    for test in shared:
+        times[test] = [statistics.median(x.seconds for x in r.attempts if x.test == test and x.state == "passed") for r in both]
     rows = [("in tests", [sum(times[t][i] for t in shared) for i in range(len(both))])]
     if all(r.result.get("seconds") for r in both):
         rows.append(("wall", [r.result["seconds"] for r in both]))

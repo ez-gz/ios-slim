@@ -26,7 +26,8 @@ WindowGroup {
 }
 ```
 
-In UIKit, React Native or Flutter, call `SlimReset.listen { ... }` from the scene or app delegate. Rebuild the root view controller there, as the
+Where UIKit owns the window (also with SwiftUI in it, in React Native and in Flutter), call `SlimReset.listen { ... }` from the scene or app delegate
+instead, never both. Rebuild the root view controller there, as the
 example in the file does, or call your JS or Dart reset over a bridge or method channel.
 
 **Without ios-slim:** keep one `XCUIApplication` running for a whole class, and call a debug reset from `setUp()`, through a URL or a hidden button.
@@ -69,11 +70,11 @@ After each tap XCTest waits until UIKit's animations report their end, and somet
 
 - **With ios-slim:** set `"animations": "off"` in `.ios-slim.json`, or pass `--animations off`. Without it, call `UIView.setAnimationsEnabled(false)`
   under a launch argument.
-- **SwiftUI's own animations** need this on the root view, with ios-slim too:
+- **SwiftUI's own animations** need this on the root view as well. It follows UIKit's switch, so it does nothing for your users:
 
 ```swift
 RootView().transaction {
-    guard ProcessInfo.processInfo.arguments.contains("-noAnimations") else { return }
+    guard !UIView.areAnimationsEnabled else { return }
     $0.animation = nil
     $0.disablesAnimations = true
 }
@@ -141,7 +142,7 @@ scroll.
 
 ## Taps, sheets and scrolling
 
-**Tap once, when the screen is still.** A tap on a button that is still sliding is lost. ios-slim waits until nothing moves. Without it, pause 0.3 s
+**Tap once, when the button is still.** A tap on a sliding button is lost. ios-slim checks the tap point. Without it, pause 0.3 s
 after your own fast wait. Don't tap twice, and don't read `frame` in a loop: [both were tried](lessons.md#what-didnt-work).
 
 **After closing a sheet, wait until the screen behind it can be hit.** The sheet's button goes just before its window does. Six tests failed because
@@ -190,7 +191,8 @@ rest: XCTest's fast drag closed it 0 of 12 times, this 12 of 12.
 ```
 
 - **`up`** runs while the simulator boots, so don't call `simctl` in it. It gets `$IOS_SLIM_LANE` (1, 2, …) and `$SIM_UDID`. What it appends to the
-  file `$IOS_SLIM_ENV`, such as `API_URL=http://127.0.0.1:54001`, is in the environment of the app and the tests. It has to be safe to run again, on a
+  file `$IOS_SLIM_ENV`, such as `API_URL=http://127.0.0.1:54001`, is in the environment of the app and the tests. Read it there: a
+  unit test that runs inside the app gets no launch arguments, and would quietly use the default backend. `up` has to be safe to run again, on a
   backend that another branch may have left there.
 - **`down`** runs when nobody has used the lane for `idle` seconds, 1800 if you don't say.
 - **`request`** is for a test that needs something done on the Mac in the middle. This is rare. Copy `kit/SlimHost.swift` into the UI test target and
