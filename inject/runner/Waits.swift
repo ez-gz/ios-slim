@@ -6,6 +6,7 @@ import XCTest
 enum Waits {
     /// When the element a wait returned last first existed, or was gone; the next tap settles from there.
     static var lastSeen = Date.distantPast
+    private(set) static var skipsAnimations = false
 
     static func install() {
         exchange("waitForExistenceWithTimeout:", #selector(XCUIElement.slimWaitForExistence(timeout:)))
@@ -29,6 +30,7 @@ enum Waits {
             original(process, NSSelectorFromString(name), false, usingActivity, isPreEvent)
         }
         method_setImplementation(method, imp_implementationWithBlock(wait))
+        skipsAnimations = true
     }
 
     /// Puts our method of `XCUIElement` in the place of XCTest's, and XCTest's under our name. False if the types of the two differ.

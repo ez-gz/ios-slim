@@ -205,7 +205,7 @@ final class Observer: NSObject, XCTestObservation {
         Taps.watched = true
         // If the last test's tap failed, XCTest ended that test with an exception, past the line that says the tap is over. A swipe
         // would be hurried like a tap, and each look at a covered button take 3 s.
-        Taps.tapping = false
+        (Taps.tapping, Taps.target) = (false, nil)
         testCase.addTeardownBlock { @MainActor in
             Taps.failIfLate()
             Taps.watched = false   // the class's own tearDown() is still to come, and nobody asks after it

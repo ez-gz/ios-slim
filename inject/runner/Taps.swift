@@ -1,12 +1,12 @@
 import notify
 import XCTest
 
-/// When a `tap()` starts and ends. The app says when its screen is still, when the tap has been handled, and whether it was lost
+/// When a `tap()` starts and ends. The app says when the tap's place is still, when the tap has been handled, and whether it was lost
 /// (`Stillness`, `Touches` and `Lost` in inject/app), in place of pauses long enough for the slowest case. `--without taps` leaves
 /// all of it out, and the fast waits with it.
 @MainActor
 enum Taps {
-    /// How long a tap that follows a wait lets the screen settle, at most. A tap on a button still sliding is dropped.
+    /// How long a tap that follows a wait lets its button settle. A tap on a button still sliding is dropped.
     static let settle = 0.3
     /// Set around `tap()`; a swipe, a long press or typing keeps XCTest's timing.
     nonisolated(unsafe) static var tapping = false
@@ -14,6 +14,8 @@ enum Taps {
     nonisolated(unsafe) static var watched = false
     nonisolated(unsafe) static weak var target: XCUIElement?
     nonisolated(unsafe) static var nowhere = 0   // how often XCTest has found no place in `target` to hit
+    static var atPoint = false
+    static var pending: TimeInterval?   // measured before XCTest scrolls, spent once it finds the point
     /// Why the app says that the last tap can't have done anything (inject/app/Lost.swift), if it does.
     nonisolated(unsafe) static var lost: String?
     /// Where XCTest last said an element can be hit, when it wasn't for a tap.
@@ -26,22 +28,75 @@ enum Taps {
     /// False if one of them can't be replaced here.
     static func settleFirst() -> Bool {
         let tap = Waits.exchange("tap", #selector(XCUIElement.slimTap))
+        settleOtherGestures()
+        setAsideForAlerts()
         return Waits.exchange("isHittable", #selector(XCUIElement.slimIsHittable)) && tap
     }
 
-    /// What is left of `settle` since the last wait saw its element, or less: until the app says that nothing moves.
-    static func settleAfterWait() {
-        let limit = settle - Date().timeIntervalSince(Waits.lastSeen)
-        guard limit > 0 else { return }
+    /// The rest that touch one place, and a tap on a coordinate. There is nothing to look at again, so the whole screen has to be still.
+    private static func settleOtherGestures() {
+        typealias Touch = @convention(c) (AnyObject, Selector) -> Void
+        typealias Press = @convention(c) (AnyObject, Selector, TimeInterval) -> Void
+        func settling(_ gesture: () -> Void) {
+            settleAfterWait(remaining)
+            gesture()
+            if Waits.skipsAnimations { Waits.lastSeen = Date() }
+        }
+        let touches: [(AnyClass, String)] =
+            [(XCUICoordinate.self, "tap"), (XCUICoordinate.self, "doubleTap"), (XCUIElement.self, "doubleTap")]
+        for (type, name): (AnyClass, String) in touches {
+            guard let method = Shared.method(type, name, "v16@0:8") else { continue }
+            let original = unsafeBitCast(method_getImplementation(method), to: Touch.self), selector = method_getName(method)
+            let touch: @convention(block) (AnyObject) -> Void = { place in settling { original(place, selector) } }
+            method_setImplementation(method, imp_implementationWithBlock(touch))
+        }
+        for type in [XCUICoordinate.self, XCUIElement.self] as [AnyClass] {
+            guard let method = Shared.method(type, "pressForDuration:", "v24@0:8d16") else { continue }
+            let original = unsafeBitCast(method_getImplementation(method), to: Press.self), selector = method_getName(method)
+            let press: @convention(block) (AnyObject, TimeInterval) -> Void = { place, seconds in
+                settling { original(place, selector, seconds) }
+            }
+            method_setImplementation(method, imp_implementationWithBlock(press))
+        }
+    }
+
+    /// XCTest closes an alert that is in the way, or lets the test's own handler do it, in the middle of a tap. What is tapped there
+    /// isn't `target`.
+    private static func setAsideForAlerts() {
+        let monitor: AnyClass? = NSClassFromString("XCUIInterruptionMonitor")
+        guard let method = Shared.method(monitor, "handleInterruptingElement:", "B24@0:8@16") else { return }
+        typealias Handle = @convention(c) (AnyObject, Selector, AnyObject) -> Bool
+        let original = unsafeBitCast(method_getImplementation(method), to: Handle.self), selector = method_getName(method)
+        let handle: @convention(block) (AnyObject, AnyObject) -> Bool = { monitor, alert in
+            guard tapping else { return original(monitor, selector, alert) }
+            let outer = (target, nowhere, pending)
+            (tapping, target, pending) = (false, nil, nil)
+            let handled = original(monitor, selector, alert)
+            (target, nowhere, pending) = outer
+            (tapping, lost) = (true, nil)
+            if handled { pending = settle }   // the alert is still on its way out
+            return handled
+        }
+        method_setImplementation(method, imp_implementationWithBlock(handle))
+    }
+
+    static var remaining: TimeInterval { settle - Date().timeIntervalSince(Waits.lastSeen) }
+
+    /// False if nothing has moved, so that the button is still where XCTest found it.
+    @discardableResult static func settleAfterWait(_ limit: TimeInterval, at point: CGPoint? = nil) -> Bool {
+        guard limit > 0 else { return false }
         asks += 1
-        let start = Date(), request = "\(ProcessInfo.processInfo.processIdentifier) \(asks)"
+        let start = Date()
+        var request = "\(ProcessInfo.processInfo.processIdentifier) \(asks)"
+        if let point { request += " \(point.x) \(point.y)" }
         Shared.write(request, to: "still.request")
         notify_post(Shared.notification("still"))
         while true {
             let answer = Shared.read("still.ack")
-            if answer == request + " still" { return }
+            if answer == request + " still" { return false }
+            if answer == request + " settled" { return true }
             // Past the limit, only a sheet, a push or the keyboard on its way is worth waiting for.
-            if Date().timeIntervalSince(start) >= (answer == request + " moving" ? 1.5 : limit) { return }
+            if Date().timeIntervalSince(start) >= (answer == request + " moving" ? 1.5 : limit) { return true }
             RunLoop.current.run(until: Date().addingTimeInterval(0.005))
         }
     }
@@ -144,34 +199,87 @@ enum Taps {
         typealias Find = @convention(c) (AnyObject, Selector, UnsafeMutableRawPointer?) -> AnyObject?
         let original = unsafeBitCast(method_getImplementation(method), to: Find.self)
         let find: @convention(block) (AnyObject, UnsafeMutableRawPointer?) -> AnyObject? = { asked, error in
-            let found = original(asked, selector, error)
-            guard tapping, Thread.isMainThread else { place = found; return found }
-            guard isNowhere(found) else { return found }
-            nowhere += 1
-            guard nowhere > 1 else { return found }
-            return placeOnceClear() ?? found
+            var found = original(asked, selector, error)
+            guard Thread.isMainThread else { return found }
+            guard tapping else { place = found; return found }
+            if isNowhere(found) {
+                nowhere += 1
+                if nowhere == 1 {
+                    // Perhaps it is on its way in. If not, XCTest scrolls now, and asks again.
+                    guard atPoint, let limit = pending, settleAfterWait(limit), let place = lookAgain() else { return found }
+                    found = place
+                } else {
+                    guard let clear = placeOnceClear() else { return found }
+                    found = clear
+                }
+            }
+            guard let limit = pending else { return found }
+            pending = nil   // XCTest may ask more than once for the same tap
+            if atPoint { found = settled(found, limit) }
+            // XCTest's wait for idle used to hide buttons that appear just before they are enabled.
+            if let snapshot = asked as? NSObject, snapshot.responds(to: NSSelectorFromString("isEnabled")),
+               snapshot.value(forKey: "isEnabled") as? Bool == false, waitUntilEnabled() {
+                found = lookAgain() ?? found
+            }
+            return found
         }
         method_setImplementation(method, imp_implementationWithBlock(find))
+        atPoint = Shared.method(NSClassFromString("XCUIHitPointResult"), "hitPoint", "{CGPoint=dd}16@0:8") != nil
     }
 
-    nonisolated private static func isNowhere(_ found: AnyObject?) -> Bool {
-        guard let result = found as? NSObject, result.responds(to: NSSelectorFromString("hitPoint")),
-              let point = (result.value(forKey: "hitPoint") as? NSValue)?.cgPointValue else { return false }
+    private static func hitPoint(_ found: AnyObject?) -> CGPoint? {
+        guard let result = found as? NSObject, result.responds(to: NSSelectorFromString("hitPoint")) else { return nil }
+        return (result.value(forKey: "hitPoint") as? NSValue)?.cgPointValue
+    }
+
+    private static func isNowhere(_ found: AnyObject?) -> Bool {
+        guard let point = hitPoint(found) else { return false }
         return point.x < 0 && point.y < 0   // off the screen: how XCTest says so
     }
 
-    /// Where `target` can be hit, as soon as nothing covers it; nil if that takes more than 3 s.
-    nonisolated private static func placeOnceClear() -> AnyObject? {
-        tapping = false   // the looks below are not the tap
+    /// Waits until what is under the finger is still. If anything moved meanwhile, so may have the button: then once more at its new place.
+    private static func settled(_ found: AnyObject?, _ limit: TimeInterval) -> AnyObject? {
+        var found = found
+        let end = Date().addingTimeInterval(limit)
+        while settleAfterWait(end.timeIntervalSinceNow, at: isNowhere(found) ? nil : hitPoint(found)) {
+            guard let now = lookAgain() ?? placeOnceClear() else { break }
+            let stayed = hitPoint(now) == hitPoint(found)
+            found = now
+            if stayed { break }
+        }
+        return found
+    }
+
+    /// A snapshot of the element alone knows nothing of what is over it. XCTest's check comes through `hitPoint:` too.
+    private static func lookAgain() -> AnyObject? {
+        tapping = false
         defer { tapping = true }
+        place = nil
+        guard target?.isHittable == true, place != nil, !isNowhere(place) else { return nil }
+        return place
+    }
+
+    private static func waitUntilEnabled() -> Bool {
+        tapping = false
+        defer { tapping = true }
+        let start = Date(), end = start.addingTimeInterval(1)
+        while Date() < end {
+            RunLoop.current.run(until: min(end, Date().addingTimeInterval(0.05)))
+            guard let now = try? target?.snapshot() else { return false }   // `isEnabled` of one that is gone fails the test
+            if now.isEnabled {
+                print(String(format: "ios-slim: a disabled button was enabled after %.1f s", Date().timeIntervalSince(start)))
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Where `target` can be hit, as soon as nothing covers it; nil if that takes more than 3 s.
+    private static func placeOnceClear() -> AnyObject? {
         let start = Date()
         while Date().timeIntervalSince(start) < 3 {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-            // XCTest's own check, which comes through `hitPoint:` too and sets `place`. It looks at the whole screen: a snapshot
-            // of the element alone knows nothing of what is over it.
-            place = nil
-            let isHittable = MainActor.assumeIsolated { target?.isHittable == true }
-            guard isHittable, let place, !isNowhere(place) else { continue }
+            guard let place = lookAgain() else { continue }
             print(String(format: "ios-slim: a covered button was clear after %.1f s", Date().timeIntervalSince(start)))
             return place
         }
@@ -184,32 +292,37 @@ enum Taps {
 
 extension XCUIElement {
     @objc func slimTap() {
-        Taps.settleAfterWait()
+        defer { Taps.lost = nil }
         tapOnce()
         // Once more, as a person would, but only when the app says that nothing can have come of it, and only if the button is
         // still there. The run's report names each one. A test of a button's first tap: setenv("IOS_SLIM_ONE_TAP", "1", 1).
-        guard let why = Taps.lost, elementType != .application, elementType != .window else { return }
+        guard let why = Taps.lost else { return }
         guard getenv("IOS_SLIM_ONE_TAP") == nil else { return print("ios-slim: lost tap, left at one: \(self), \(why)") }
         Waits.lastSeen = Date()
-        Taps.settleAfterWait()
         guard exists, isHittable else { return print("ios-slim: lost tap, gone since: \(self), \(why)") }
+        guard let type = try? snapshot().elementType, type != .application, type != .window else { return }
         print("ios-slim: lost tap, made again: \(self), \(why)")
         tapOnce()
     }
 
     private func tapOnce() {
+        let limit = Taps.remaining
+        if !Taps.atPoint { Taps.settleAfterWait(limit) }
         Taps.target = self
         Taps.nowhere = 0
+        Taps.pending = limit
         Taps.lost = nil
         Taps.tapping = true
         slimTap()   // XCTest's own: the two were exchanged
         Taps.tapping = false
         Taps.target = nil
+        if Waits.skipsAnimations { Waits.lastSeen = Date() }   // XCTest doesn't wait for what this tap set off, so the next one has to
     }
 
     /// Asked while a page is on its way in, XCTest fails the test ("Activation point invalid") instead of answering.
     @objc func slimIsHittable() -> Bool {
-        if !Taps.tapping { Taps.settleAfterWait() }
+        // During a tap the look is the tap's own, which settles by itself.
+        if Taps.target == nil { Taps.settleAfterWait(Taps.remaining) }
         return slimIsHittable()
     }
 }
