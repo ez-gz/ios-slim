@@ -1,7 +1,8 @@
 import UIKit
 
 /// Tells the test when a tap has reached the app and been handled (`touch.ack`: when the last finger lifted, and `Lost.why`),
-/// so the test can go on. XCTest holds every tap for ~0.3 s, most of it a pause after the finger is up.
+/// so the test can go on. XCTest holds every tap for ~0.3 s, most of it a pause after the finger is up. `--without taps` leaves
+/// it out.
 @MainActor
 enum Touches {
     static func start() {
@@ -28,7 +29,7 @@ enum Touches {
 
 /// A swipe leaves a list coasting for ~2 s, and XCTest waits it out before the next step. This puts the list at once where
 /// it would have come to rest: the speed UIKit is slowing down from and its rate give the distance. Left alone: sideways and
-/// paged scrolling, and a list pulled past its end (that bounce is pull to refresh).
+/// paged scrolling, and a list pulled past its end (that bounce is pull to refresh). `--without scroll` leaves it out.
 @MainActor
 private final class Scrolls: NSObject {
     static let shared = Scrolls()

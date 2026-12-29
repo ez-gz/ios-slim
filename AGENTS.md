@@ -17,7 +17,7 @@ something faster, look in [docs/lessons.md](docs/lessons.md) whether it was trie
 | `ios_slim/child.py` | Ends a command when its caller goes |
 | `ios_slim/config.py` | Every setting, with its default |
 | `ios_slim/install.py` | `install` and `uninstall` |
-| `inject/` | Libraries loaded into the app (`app/`, `speed/`) and the test runner (`runner/`) |
+| `inject/` | Libraries loaded into the app (`app/`, `speed/`) and the test runner (`runner/`). [Add a part](inject/README.md) |
 | `kit/` | Files that users copy into their project. The demo compiles `SlimReset.swift` too |
 | `examples/Demo` | An ordinary app with ordinary UI tests |
 | `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `compare.py`, `where.py` read the logs |

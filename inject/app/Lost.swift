@@ -2,7 +2,8 @@ import UIKit
 
 /// What became of the last taps. On a busy Mac one now and then does nothing: it lands on a button or a menu's item
 /// that is made anew under the finger, or on a screen that has only just come in. `why` is said only where surely no action ran, so that the
-/// test may tap again (inject/runner/Taps.swift). The last eight (`taps.log`) are in a failure's evidence.
+/// test may tap again (inject/runner/Taps.swift). The last eight (`taps.log`) are in a failure's evidence. `--without taps`
+/// leaves it out.
 @MainActor
 final class Lost {
     static let shared = Lost()
@@ -17,9 +18,10 @@ final class Lost {
     /// " lost: …" after a tap that did nothing, else empty.
     private(set) var why = ""
 
-    private init() {
+    /// nil if gestures can't be watched: a tap on SwiftUI would always look as if nothing had listened, and be made twice.
+    private init?() {
         // UIKit calls this for every change of a gesture's state, SwiftUI's own gestures included.
-        guard let method = Shared.method(UIGestureRecognizer.self, "setState:", "v24@0:8q16") else { return }
+        guard let method = Shared.method(UIGestureRecognizer.self, "setState:", "v24@0:8q16") else { return nil }
         typealias Set = @convention(c) (UIGestureRecognizer, Selector, Int) -> Void
         let original = unsafeBitCast(method_getImplementation(method), to: Set.self)
         let set: @convention(block) (UIGestureRecognizer, Int) -> Void = { gesture, state in
@@ -62,10 +64,10 @@ final class Lost {
 
     /// A text field or a list's row takes its taps in other ways, so nothing is said of those. An item
     /// that runs takes the whole menu with it and one that opens a submenu stays, so an item that is gone from a menu that
-    /// isn't was made anew.
+    /// isn't was made anew. A gesture that has ended ran its action, also if it is back at "possible" by now.
     private func reason() -> String {
         if menu?.window != nil, view?.window == nil { return " lost: the menu changed under the finger" }
-        guard !states.values.contains(where: { $0.states.hasSuffix(" ended") || $0.name.contains("Pan") }) else { return "" }
+        guard !states.values.contains(where: { $0.states.contains(" ended") || $0.name.contains("Pan") }) else { return "" }
         if states.values.contains(where: { $0.name.contains("UIKitResponder") && $0.states.hasPrefix(" began") }) { return " lost: called off with the finger down" }
         let name = view.map { String(describing: type(of: $0)) } ?? ""
         return states.isEmpty && (name.hasPrefix("HostingView") || name.hasPrefix("UIKitBarItemHost")) ? " lost: nothing was listening" : ""

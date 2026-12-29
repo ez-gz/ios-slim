@@ -31,7 +31,8 @@ enum Shared {
     }
 
     /// The method, if it still takes and returns what it did when this was written. Called any other way it would crash, so
-    /// after an Xcode or iOS that changed one, that part is left out and says so.
+    /// after an Xcode or iOS that changed one, that part is left out and says so. What is there may already be the app's own
+    /// replacement, or an SDK's: call the implementation you found, and both run.
     static func method(_ type: AnyClass?, _ name: String, _ encoding: String) -> Method? {
         guard let type, let method = class_getInstanceMethod(type, NSSelectorFromString(name)) else { unfit(name); return nil }
         let now = method_getTypeEncoding(method).map { String(cString: $0) } ?? "?"

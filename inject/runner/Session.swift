@@ -3,7 +3,8 @@ import XCTest
 
 /// `launch()` on an app that is running and can start over (`Session` in the app, `kit/SlimReset.swift`) hands it the new
 /// arguments instead of ending and starting it: under a second instead of about six. Only a test's first launch: a test that
-/// launches a second time, or calls `terminate()` first, is about surviving a real one, and gets it.
+/// launches a second time, or calls `terminate()` first, is about surviving a real one, and gets it. `--without session` leaves it
+/// out.
 @MainActor
 enum Session {
     private static var commandID = 0
@@ -25,7 +26,7 @@ enum Session {
         commandID += 1
         let me = "\(ProcessInfo.processInfo.processIdentifier)-\(commandID)"
         for name in ["launch.ack", "launch.heard"] { try? FileManager.default.removeItem(atPath: Shared.folder + "/" + name) }
-        let body: [String: Any] = ["id": me, "arguments": app.launchArguments, "environment": app.launchEnvironment]
+        let body: [String: Any] = ["id": me, "bundle": listening, "arguments": app.launchArguments, "environment": app.launchEnvironment]
         guard let data = try? JSONSerialization.data(withJSONObject: body), let text = String(data: data, encoding: .utf8),
               Shared.write(text, to: "launch.json") else { return false }
         notify_post(Shared.notification("launch"))

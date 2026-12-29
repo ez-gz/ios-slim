@@ -172,7 +172,7 @@ says otherwise.
 | [Fast answers about conformance](#fast-answers-about-conformance) | With the next one, 187 to 165 s; then 16% less app CPU (238 to 201 s) from a table in place of a filter | One run each way, 15 tests; two each way, 19 tests | `inject/speed/conformances.c` | `speed` |
 | [No typing statistics](#no-typing-statistics) | See above; was 7.5 to 9.9% of the app's CPU | Samples of the app's CPU | `inject/speed/quiet.m` | `speed` |
 | [Cheaper looks at the screen](#cheaper-looks-at-the-screen) | 35 to 24.5 ms a look | One measurement | `inject/speed/looks.m` | `speed` |
-| [A cheap search of libraries](#a-cheap-search-of-libraries) | 0.76 to 0.002 ms a repeated search | One measurement | `inject/app/Libraries.swift` | `all` |
+| [A cheap search of libraries](#a-cheap-search-of-libraries) | 0.76 to 0.002 ms a repeated search | One measurement | `inject/app/Libraries.swift` | `speed` |
 | **The build** | | | | |
 | [No build when nothing changed](#no-build-when-nothing-changed) | ~14 s and ~5 s a run | One measurement each | `ios_slim/runner.py` | – |
 | [One build at a time, outside the lanes](#one-build-at-a-time-outside-the-lanes) | A build (~53 s) holds no simulator | Not measured | `ios_slim/runner.py`, `queue.py` | – |

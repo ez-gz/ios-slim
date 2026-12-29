@@ -6,9 +6,13 @@ import XCTest
 ///
 /// runs the `request` command of `.ios-slim.json` on the Mac with those words as its arguments, waits for it, and returns what
 /// it printed. It is asked through a file and noticed in 50 ms; starting a shell script per test cost more than the script.
+/// That file has a word on each line, so a word can't have a line break in it.
 @discardableResult
 func slimHost(_ words: String..., timeout: TimeInterval = 15) throws -> String {
     struct Failed: Error, CustomStringConvertible { let description: String }
+    guard !words.contains(where: { $0.contains(where: \.isNewline) }) else {
+        throw Failed(description: "a word for slimHost has a line break in it, and would arrive as two. Write it to a file and pass the path")
+    }
     guard let udid = ProcessInfo.processInfo.environment["SIMULATOR_UDID"] else { throw Failed(description: "not in a simulator") }
     let folder = "/tmp/ios-slim-\(getuid())/\(udid)", nonce = UUID().uuidString
     try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

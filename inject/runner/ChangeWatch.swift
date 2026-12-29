@@ -7,7 +7,8 @@ import XCTest
 ///     while !exists { watch.pause(until: deadline) }
 ///
 /// `IOS_SLIM_CHANGES=audit` looks every 0.1 s and prints "changes audit: MISSED" when something turned up though the app had
-/// said nothing changed. Run a suite this way after a new Xcode or iOS.
+/// said nothing changed. Run a suite this way after a new Xcode or iOS. `Waits` and `Labels` use it, so `--without taps` leaves
+/// it out.
 @MainActor
 struct ChangeWatch {
     private static let audits = Shared.environment["IOS_SLIM_CHANGES"] == "audit"

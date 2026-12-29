@@ -15,7 +15,7 @@ import SwiftUI
 /// `.environment` and `UserDefaults`' launch arguments already hold the new test's values when `reset` is called.
 ///
 /// It does nothing unless ios-slim runs the test, and isn't in release builds. For UIKit, use `SlimReset.listen` from your
-/// scene delegate.
+/// scene delegate. While a second window is open, on an iPad, the next test launches the app for real.
 public extension View {
     func slimResets(_ reset: @escaping @MainActor () async -> Void) -> some View {
         #if DEBUG
@@ -34,12 +34,14 @@ public enum SlimReset {
 
     /// Calls `reset` for each new test, and tells the test to go on when it returns.
     public static func listen(_ reset: @escaping @MainActor () async -> Void) {
+        // `reset` isn't Sendable to Swift 5, which would warn about it in a project with complete concurrency checking.
+        let perform: @MainActor @Sendable () async -> Void = { await reset() }
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = NotificationCenter.default.addObserver(forName: .init("ios-slim.reset"), object: nil, queue: .main) { note in
             guard let object = note.userInfo?["done"] else { return }
             let done = unsafeBitCast(object as AnyObject, to: (@convention(block) () -> Void).self)
             Task { @MainActor in
-                await reset()
+                await perform()
                 done()
             }
         }

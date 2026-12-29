@@ -2,7 +2,8 @@ import XCTest
 
 /// An item of a menu that is opening has its identifier 0.1-0.2 s before its label, so a test that finds it by the one reads
 /// "" for the other. A button that has an identifier and no label is therefore looked at again while the screen is still
-/// changing, for 0.5 s at most. Some buttons really have none: each identifier costs that only once.
+/// changing, for 0.5 s at most. Some buttons really have none: each identifier costs that only once. `--without taps` leaves it
+/// out.
 @MainActor
 enum Labels {
     private static var bare: Set<String> = []
@@ -12,11 +13,12 @@ enum Labels {
     /// Before `Costs.install()`, which wraps the same getter: it then times this as part of reading a label.
     static func install() {
         guard let method = Shared.method(XCUIElement.self, "label", "@16@0:8") else { return }
-        typealias Read = @convention(c) (AnyObject, Selector) -> NSString
+        typealias Read = @convention(c) (AnyObject, Selector) -> NSString?   // nil if the element is gone and the test goes on after failures
         let original = unsafeBitCast(method_getImplementation(method), to: Read.self)
         let read: @convention(block) (XCUIElement) -> NSString = { element in
             let label = original(element, NSSelectorFromString("label"))
-            return label.length > 0 ? label : MainActor.assumeIsolated { again(element) } as NSString
+            if let label, label.length > 0 { return label }
+            return MainActor.assumeIsolated { again(element) } as NSString
         }
         method_setImplementation(method, imp_implementationWithBlock(read))
     }

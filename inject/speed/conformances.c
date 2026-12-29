@@ -10,7 +10,8 @@
 // Why the table's answer is the runtime's (ProtocolConformance.cpp, Metadata.cpp `equalContexts`): it compares protocols by
 // address, and types by their descriptor's address when the descriptor says it is unique. For any other type, and a pair
 // held twice, dyld is asked as before. Whether a conditional conformance's conditions hold is still for the runtime to say.
-// `check.swift` compares the two over every type it can make.
+// `check.swift` compares the two over every type it can make. `--without speed` leaves it out, and ios-slim does so by
+// itself until that check has passed with this iOS.
 #include <dispatch/dispatch.h>
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
@@ -152,7 +153,7 @@ bool slim_surely_not(const void *type, const void *protocol) {
   for (;; words = (const uintptr_t *)words[1]) {
     if (words == nativeRoot) return true;
     if (!(words[4] & 2)) { slot(protocol, &anObjCClass, &there); return !there; }   // Objective-C's, and so is the rest of the way up
-    const uint32_t *descriptor = (const uint32_t *)words[8];
+    const uint32_t *descriptor = (const uint32_t *)words[8];   // none in a class made while the app runs, as KVO does: the runtime's
     if (!descriptor || (*descriptor & 0x5f) != 0x50) return false;
     slot(protocol, descriptor, &there);
     if (there || !words[1]) return false;

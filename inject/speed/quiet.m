@@ -1,6 +1,6 @@
 // Stops work iOS does in the app under test for nobody: usage statistics about typing, Siri and Core ML that a simulator
 // never sends anywhere (up to 9.9% of an app's CPU in a run of its UI tests). Built into the library ios-slim loads into the
-// app under test; the app itself knows nothing of it.
+// app under test; the app itself knows nothing of it. Off together with conformances.c.
 #import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import <stdatomic.h>

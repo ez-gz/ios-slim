@@ -9,7 +9,7 @@ import UIKit
 /// Still means: for three frames running, no view has moved or resized by a point, come, gone or been hidden, no controller
 /// is being presented, dismissed or pushed, no list is coasting (a tap on one only stops it), and the keyboard isn't on its
 /// way in or out. Less than a point doesn't count, nor a hundredth of a fade: the end of a spring goes on unseen for half a
-/// second.
+/// second. `--without taps` leaves it out.
 @MainActor
 final class Stillness: NSObject {
     private static let shared = Stillness()
