@@ -42,6 +42,11 @@ class Guards(Sandbox):
                         machine.main(["--check"])
                     exit.assert_called_once_with(3 if code else int(why != "would open"))
 
+    def test_how_many_more_fit(self):
+        for idle, free, memory, fit in [(8, 20, 32, 1), (95, 80, 32, 4), (50, 80, 32, 2), (95, 30, 32, 2), (95, 80, 8, 3)]:
+            with self.subTest(idle=idle, free=free, memory=memory), patch.object(machine, "sysctl_int", return_value=memory << 30):
+                self.assertEqual(machine.fits(self.reading(cpu_idle=idle, mem_free=free), 8, 20, 4), fit)
+
     def test_an_intel_mac_is_told(self):
         with patch.object(machine, "sysctl_int", return_value=0), redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.doctor(), 1)

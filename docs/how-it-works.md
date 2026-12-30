@@ -41,8 +41,9 @@ The rules, in order:
    `IOS_SLIM_SESSION`, or the id that Claude Code or Codex sets, or else the folder.
 3. When a job has no lane and none is free, a job of the session that holds the most gives one back **at the end of a test class**, never its last.
    With `"share": "tests"` it is at the end of a test. Nothing is killed for fairness.
-4. A new lane opens only while the Mac has room, one at a time, because booting is the heavy part. If no lane is in use and the Mac is only busy, not
-   in trouble, one opens after two minutes all the same.
+4. A new lane opens only while the Mac has room. One look at the Mac says how many more fit, and they open together. At most two simulators boot at
+   the same time, because [booting is the heavy part](evidence.md#opening-several-simulators). If no lane is in use and the Mac is only busy, not in
+   trouble, one opens after two minutes all the same.
 5. Of the free lanes a job gets the one its project used last: the backend there is probably still right.
 
 A simulator belongs to the queue by its name, `ios-slim 1`, `ios-slim 2` and so on. One that you gave such a name yourself is used and deleted like
@@ -51,7 +52,8 @@ you named in `"devices"`.
 
 ## What keeps the Mac alive
 
-- **Room for one more** means 8% of the CPU idle and 20% of memory free (`"idle"`, `"free"`), and none of the trouble below.
+- **Room for one more** means 8% of the CPU idle and 20% of memory free (`"idle"`, `"free"`), and none of the trouble below. Each further one at the
+  same look needs its share of the idle CPU (a quarter if there can be four) and 2 GB.
 - **At most** one lane for every two fast cores or 6 GB, whichever is less (`"lanes"`).
 - **Below 15% free memory** only one is lent, and runs with several give them back one by one.
 - **A guard beside each `ios-slim test`** reads the Mac every 5 s. After three bad readings in a row (critical memory pressure, under 10% free, a

@@ -1,4 +1,4 @@
-import io, json, os, plistlib, signal, subprocess
+import concurrent.futures, io, json, os, plistlib, signal, subprocess, threading, time
 from contextlib import redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -92,6 +92,24 @@ class Slim(Sandbox):
         slim.boot("first")
         full, off, slimmed = self.boots
         self.assertEqual((any(full.values()), off, slimmed["com.apple.newsd"]), (False, "off", True))
+
+    def test_two_boot_at_a_time(self):
+        together, most, lock = [], [], threading.Lock()
+
+        def boot(udid):
+            with lock:
+                together.append(udid)
+                most.append(len(together))
+            time.sleep(0.1)
+            with lock:
+                together.remove(udid)
+            if udid == "0":
+                raise BlockingIOError("no more processes")
+        with patch.object(slim, "_boot", boot), concurrent.futures.ThreadPoolExecutor(6) as pool:
+            boots = [pool.submit(slim._wait_booted, str(n)) for n in range(6)]
+        self.assertIsInstance(boots[0].exception(), BlockingIOError)
+        self.assertEqual([b.exception() for b in boots[1:]], [None] * 5)
+        self.assertEqual((len(most), max(most)), (6, 2))
 
     def test_a_boot_ends_with_its_run(self):
         self.tool("xcrun", 'echo $$ > "$HOME/pid"; exec /bin/sleep 30')

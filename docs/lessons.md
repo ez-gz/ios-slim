@@ -56,6 +56,8 @@ Most of this happened as one private app's suite, 250 to 300 tests on one shared
 | Ask `launchd` what is *disabled* | The log service was, and ran on 3 of 4 simulators, in another domain | Ask what is *running* |
 | Restart the simulator for services that came back | ~30 s in every run | Stop them |
 | Clone a simulator during a run | macOS indexed the copy, the load average reached 274, and the guard stopped the run before its first test | Make simulators ahead of time, one at a time |
+| Boot all simulators at once | The CPU was full, and the first of six was ready after 37 s, not 3. The whole run gained nothing | [Two at a time](evidence.md#opening-several-simulators) |
+| Nine more services off, such as weather, CarPlay and Safari's bookmarks | 75 s of CPU time in a boot's first 30 s, not 80, one boot each | Too little for the risk |
 | Close Spotlight in the simulator | 121 MB, and CPU ran out before memory did | |
 | Write our own simulator | Not built: a pass has to mean what it means in Xcode | [simless](https://github.com/abacusai/simless) does it, and is open about the differences |
 | **Sharing the work** | | |
