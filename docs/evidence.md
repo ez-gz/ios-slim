@@ -149,16 +149,17 @@ animation. The animations are on now while a finger is on a slider, and for a se
 ## Crashes on other simulators
 
 Does a crash on one simulator fail the tests on another? `bench/crashes.sh` runs 13 UI tests of `examples/Controls` on one simulator, and meanwhile
-starts the same app again and again and kills it with `SIGABRT`. One run each, 2026-12-29, on a Mac that was very busy (load average 210 to 450):
+kills the same app with `SIGABRT`, on another simulator or on the tests' own. One run each, 2026-12-29, load average 34 to 160:
 
 | | Crashes | Tests failed |
 |---|---|---|
-| Xcode's own behavior (`--without all`), crashes on another simulator | 31 | 13 of 13 |
-| ios-slim, crashes on another simulator | 79 | 0 of 13 |
-| ios-slim, crashes on the tests' own simulator | 3 | 2 of 13, as they should |
+| Without ios-slim's libraries (`--without all`), crashes on another simulator | 22 | 13 of 13 |
+| ios-slim, crashes on another simulator | 78 | 0 of 13 |
+| ios-slim, crashes on the tests' own simulator, 4 s apart | 3 | 2 of 13, as they should |
+| ios-slim, the tests' own app killed as soon as it is there | 3 | 2 of 13, as they should |
 
-The first row is ios-slim without its libraries, not `xcodebuild` itself. Far more crashes than real life has, so it shows what can happen, not how
-often. [How it works](how-it-works.md#crashes-on-other-simulators-dont-count).
+Far more crashes than real life has, so it shows what can happen, not how often. An app on another simulator that lives for less than a quarter of a
+second is not seen, and can still fail a test. [How it works](how-it-works.md#crashes-on-other-simulators-dont-count).
 
 ## Another Mac: GitHub's
 

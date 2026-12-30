@@ -2,10 +2,11 @@
 # Usage: bench/crashes.sh
 # Does a crash on one simulator fail the tests on another? Two simulators, the same app on both: examples/Controls runs 13 of its tests
 # on one, and the app is killed as a crash would (SIGABRT). It has to happen while a test launches its own app, so on the other simulator
-# it is killed every 2 to 3 s for the whole run. About 10 minutes.
+# it is killed every 2 to 3 s for the whole run. About 12 minutes.
 #   stock, elsewhere     killed on the other simulator, ios-slim test --without all: how Xcode behaves
 #   ios-slim, elsewhere  the same with ios-slim's parts, and a launch for every test: nothing should fail
 #   ios-slim, here       killed three times on the tests' own simulator: that has to fail
+#   ios-slim, launching  the same, as soon as its process is there: that too (XCTest hangs then, with or without ios-slim)
 # BEFORE=command runs first and AFTER=command at the end: for borrowing simulators from another queue.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd); slim=$here/../bin/ios-slim; class=ControlsUITests/${ONLY:-SwiftUIControlsUITests}
@@ -42,13 +43,15 @@ xcrun simctl bootstatus "$other" -b > /dev/null; xcrun simctl install "$other" "
 
 running() { pgrep -f "Devices/$1/.*/Controls.app/Controls" | head -1; }
 one() {   # its name, the simulator where the app is killed, how often at most, options
-  local name=$1 where=$2 most=$3 to="$out/${1//[ ,]/-}" killed=0 test pid; shift 3
+  local name=$1 where=$2 most=$3 to="$out/${1//[ ,]/-}" killed=0 test pid last=; shift 3
   "$slim" test "$class" "$@" > "$to.txt" 2>&1 &
   test=$!
   while kill -0 $test 2>/dev/null && [ -z "$(running "$mine")" ]; do sleep 0.5; done
   while kill -0 $test 2>/dev/null; do
     if ((killed >= most)); then sleep 1; continue; fi
-    if [ "$where" = "$mine" ]; then sleep 4; else xcrun simctl launch "$other" "$id" > /dev/null; sleep 1; fi
+    if [[ $name == *launching ]]; then
+      pid=$(running "$mine"); if [ -z "$pid" ] || [ "$pid" = "$last" ]; then sleep 0.05; continue; fi; last=$pid
+    elif [ "$where" = "$mine" ]; then sleep 4; else xcrun simctl launch "$other" "$id" > /dev/null; sleep 1; fi
     pid=$(running "$where")
     [ -z "$pid" ] || { kill -ABRT "$pid" && killed=$((killed + 1)) && date +%T >> "$to.killed"; }
   done
@@ -61,4 +64,5 @@ one() {   # its name, the simulator where the app is killed, how often at most, 
 one "stock, elsewhere" "$other" 999 --without all
 one "ios-slim, elsewhere" "$other" 999 --without session
 one "ios-slim, here" "$mine" 3
+one "ios-slim, launching" "$mine" 3 --without session
 echo "Logs: $out"

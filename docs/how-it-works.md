@@ -357,10 +357,10 @@ ios-slim:** find the button by its label, or wait for the label.
 
 When an app crashes, Xcode tells every test runner on the Mac, by the name of the process alone. The test that is running then fails on *each*
 simulator with an app of that name: other lanes, another agent's run, a second checkout. It says `Critical process Demo crashed in (null)`, and its
-own app is fine. The message has the process id and not the simulator, and the crash report comes seconds too late. So each app notes its process id
-as it starts, and the runner ignores a crash of one that its own simulator's apps didn't note. iOS can also open the app without ios-slim's library,
-for a link say. For those the runner looks four times a second where each new process runs, at 0.5 ms a look, and a crash on its own simulator counts
-as always. [Measured](evidence.md#crashes-on-other-simulators). **Without ios-slim:** run a test again alone if it failed with that message.
+own app is fine. The message has the process id and not the simulator, and the crash report comes seconds too late. But every process on a simulator
+is started by that simulator's own `launchd_sim`, the test runner too. So the runner looks four times a second who started each new process, at 0.35
+ms a look, and ignores a crash of one with another parent than its own. An app that crashed before the runner saw it counts as the test's own.
+[Measured](evidence.md#crashes-on-other-simulators). **Without ios-slim:** run a test again alone if it failed with that message.
 
 ### Idle without the animations report
 

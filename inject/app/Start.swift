@@ -4,7 +4,6 @@ import UIKit
 /// says which belong to which. With `--without all` the library isn't loaded.
 @_cdecl("slim_app_start")
 public func start() {
-    Shared.noteProcess()
     guard Bundle.main.bundlePath.hasSuffix(".app") else { return }   // not an app extension
     MainActor.assumeIsolated {
         if Shared.has("libraries") { Libraries.start() }
