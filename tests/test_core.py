@@ -24,8 +24,9 @@ class Scheduling(unittest.TestCase):
         job = core.join(self.s, 0, "busy", 4)
         self.assertEqual(self.schedule(0, room=0), [])
         self.assertEqual(self.schedule(1, room=1), [(job, "1")])
-        self.assertEqual(self.schedule(2, room=2), [(job, "2"), (job, "3")])   # while the first is still starting
-        self.assertEqual(self.schedule(3, room=5, cap=3), [])
+        self.assertEqual(self.schedule(2, room=5), [(job, "2")])   # two at a time
+        core.opened(self.s, "1")
+        self.assertEqual(self.schedule(3, room=5, cap=3), [(job, "3")])
         for n in "123":
             core.opened(self.s, n)
         core.leave(self.s, 4, job)

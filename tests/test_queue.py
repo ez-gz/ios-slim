@@ -304,18 +304,24 @@ class Queue(Sandbox):
         with queue.locked() as (state, _):
             state["room"] = None
         job = self.join(4)
-        for count, held in (2, ["1", "2"]), (2, ["1", "2"]), (3, ["1", "2", "3"]):   # the second time both are still starting
-            with said(count):
+        def held():
+            with queue.locked() as (state, _):
+                return core.lanes_of(state, job)
+        with patch("time.time", return_value=time.time()) as clock:
+            with said(3):
                 queue.look_for_room()
-            for _ in range(2):   # what was read is spent once
-                with queue.locked() as (state, _):
-                    self.assertEqual(core.lanes_of(state, job), held)
-        for n in "123":
-            queue.ready(job, n)
-        with said(1):
-            queue.look_for_room()
-        with queue.locked() as (state, _):
-            self.assertEqual(core.lanes_of(state, job), ["1", "2", "3", "4"])
+            self.assertEqual(held(), ["1", "2"])
+            clock.return_value += queue.ROOM_FOR + 10   # a new reading would only see two boots
+            queue.ready(job, "1")
+            self.assertEqual(held(), ["1", "2", "3"])
+            queue.ready(job, "2")
+            with said(1):
+                queue.look_for_room()
+            self.assertEqual(held(), ["1", "2", "3"])   # that room is for the third, which is still starting
+            queue.ready(job, "3")
+            with said(1):
+                queue.look_for_room()
+            self.assertEqual(held(), ["1", "2", "3", "4"])
 
     def test_no_wait_message_for_extra_lanes(self):
         self.devices("only")
