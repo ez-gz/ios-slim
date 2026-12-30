@@ -23,8 +23,8 @@ enum Crashes {
     }
 }
 
-/// Which app runs on which other simulator, looked up four times a second. A process is asked for its path in its first four looks only:
-/// the very first may still see the program that starts it.
+/// Which app runs on which other simulator, looked up four times a second. A process is asked for its path only while it is new, for ten
+/// seconds: at first it can still be the program that starts it, and on a busy Mac that takes a while.
 private final class OtherSimulators: @unchecked Sendable {
     private typealias List = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Int32
     private typealias Path = @convention(c) (Int32, UnsafeMutableRawPointer, UInt32) -> Int32
@@ -43,8 +43,9 @@ private final class OtherSimulators: @unchecked Sendable {
 
     private func look() {
         let count = Int(list(&pids, Int32(pids.count * 4))), living = Set(pids.prefix(max(count, 0)))
-        for pid in living where looks[pid, default: 0] < 4 {
-            looks[pid, default: 0] += 1
+        let start = looks.isEmpty ? 36 : 0   // what was there before the tests is no longer new
+        for pid in living where looks[pid, default: start] < 40 {
+            looks[pid, default: start] += 1
             guard path(pid, &text, UInt32(text.count)) > 0 else { continue }
             let found = String(cString: text), folder = found.range(of: "Devices/")   // CoreSimulator/Devices or XCTestDevices
             let other = folder.map { String(found[$0.upperBound...].prefix(36)) }.flatMap { UUID(uuidString: $0) == nil ? nil : $0 }

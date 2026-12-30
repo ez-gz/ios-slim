@@ -63,6 +63,7 @@ Most of this happened as one private app's suite, 250 to 300 tests on one shared
 | Ask one particular simulator to hand over | It was in the middle of a long class: over a minute | Whichever is through first. Ask once: a repeated request sends a second one home |
 | Ask for simulators while a class is left on the list | A misspelled class never leaves it: 49 simulators asked for in 13 minutes | Stop when a simulator could run nothing |
 | Keep test databases between runs | Never vacuumed, so every search took 220 to 310 ms | `VACUUM (ANALYZE)` once after filling, 2.6 s: 10 to 30 ms. `ANALYZE` alone didn't help |
+| Don't let test databases wait for the disk (`synchronous_commit = off`) | A commit took 0.1 ms in place of 3.8, and 80 UI test runs in pairs were no faster | Leave it on |
 | Load the Mac to see how it copes | Four compiles beside a run froze everybody's databases for two minutes | Repeat the test. At low priority (`taskpolicy -c utility`) four compiles delayed nothing by more than 16 ms |
 
 **A new simulator is slow without ios-slim too.** One that was never slimmed hung in 3 of 4 launches in its first five minutes. If the first test on a

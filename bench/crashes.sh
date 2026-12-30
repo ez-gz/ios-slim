@@ -28,9 +28,10 @@ leave() {
 }
 trap leave EXIT; trap 'exit 130' INT TERM
 
-"$slim" test "$class" > "$out/warm-up.txt" 2>&1 || { tail -5 "$out/warm-up.txt"; exit 1; }
+"$slim" test "$class" > "$out/warm-up.txt" 2>&1   # it only has to build
 mine=$("$slim" run -- /bin/sh -c 'echo "$SIM_UDID"' | tail -1)
 app=$(find .ios-slim/build -name Controls.app -path '*iphonesimulator*' | head -1)
+[ -n "$app" ] || { tail -5 "$out/warm-up.txt"; exit 1; }
 id=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
 read -r type runtime < <(xcrun simctl list devices -j | /usr/bin/python3 -c 'import json, sys
 for runtime, some in json.load(sys.stdin)["devices"].items():
