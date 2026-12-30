@@ -109,4 +109,4 @@ class TestPlan(Command):
         self.finish(self.launch("pass", "--without", "taps,slim", "UI"))
         ui = self.calls()[0]["data"]["UI"]
         for env in ("EnvironmentVariables", "UITargetAppEnvironmentVariables"):
-            self.assertEqual(ui[env]["IOS_SLIM_WITHOUT"], "changes,covered,first,idle,libraries,lost,speed,start,still,touch")
+            self.assertEqual(ui[env]["IOS_SLIM_WITHOUT"], "changes,covered,crashes,first,idle,libraries,lost,speed,start,still,touch")

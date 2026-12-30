@@ -28,12 +28,16 @@ def up(root, folder, lane, env):
         return dict(line.rstrip("\n").split("=", 1) for line in f if "=" in line)
 
 
+def forget(udid):
+    """Removes the request of a run that was stopped. Before the tests start: `answer` can come later than their first request."""
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(config.scratch(udid) + "/host.request")
+
+
 def answer(root, command, udid, env, ended, problems):
     """Answer SlimHost requests. The lane appends its finish time to `ended`, starting the timeout for all remaining requests."""
     folder = config.scratch(udid)
     asked, answered = folder + "/host.request", folder + "/host.ack"
-    with contextlib.suppress(FileNotFoundError):
-        os.remove(asked)   # of a run that was stopped
     over = False
     while not over or os.path.exists(asked):   # one more look after the end: what was asked until then is answered too
         over = bool(ended)

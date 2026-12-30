@@ -82,7 +82,8 @@ extension ScreenTestCase {
 
     func checkStepper(_ screen: String) {
         open(screen)
-        for _ in 0..<3 { button("ENDSWITH", "Increment").tap() }
+        let more = waitFor(button("ENDSWITH", "Increment"))   // on a busy Mac it comes up to 2 s after the text
+        for _ in 0..<3 { more.tap() }
         see("tickets: 3 #3")
         button("ENDSWITH", "Decrement").tap()
         see("tickets: 2 #4")

@@ -146,6 +146,21 @@ over an empty place. Repaired, they passed all three ways.
 **With the animations off both slider tests failed, and that was ios-slim's fault:** on iOS 27 a slider reports the end of a drag at the end of an
 animation. The animations are on now while a finger is on a slider, and for a second after. 12 of 12 passed since.
 
+## Crashes on other simulators
+
+Does a crash on one simulator fail the tests on another? `bench/crashes.sh` runs 13 UI tests of `examples/Controls` on one simulator, and meanwhile
+kills the same app with `SIGABRT`, on another simulator or on the tests' own. One run each, 2026-12-29, load average 34 to 160:
+
+| | Crashes | Tests failed |
+|---|---|---|
+| Without ios-slim's libraries (`--without all`), crashes on another simulator | 22 | 13 of 13 |
+| ios-slim, crashes on another simulator | 78 | 0 of 13 |
+| ios-slim, crashes on the tests' own simulator, 4 s apart | 3 | 2 of 13, as they should |
+| ios-slim, the tests' own app killed as soon as it is there | 3 | 2 of 13, as they should |
+
+Far more crashes than real life has, so it shows what can happen, not how often. An app on another simulator that lives for less than a quarter of a
+second is not seen, and can still fail a test. [How it works](how-it-works.md#crashes-on-other-simulators-dont-count).
+
 ## Another Mac: GitHub's
 
 GitHub's `macos-26` runner is a virtual Mac with 3 cores and 7 GB, with Xcode 26.6 and iOS 26.5. The same script ran there twice on 2026-12-29, three

@@ -188,6 +188,7 @@ one run each way, where a few percent is noise: [Gain by part](evidence.md#gain-
 | [A lost tap is made again](#a-lost-tap-is-made-again) | 30 of 30 repaired, 0 false alarms in 1,260 | `inject/app/Lost.swift`, `inject/runner/Taps.swift` | `taps` |
 | [Waiting for a covered button](#waiting-for-a-covered-button) | Fewer false failures, not counted | `inject/runner/Taps.swift` | `taps` |
 | [A label that comes late](#a-label-that-comes-late) | One false failure less | `inject/runner/Labels.swift` | `taps` |
+| [Crashes on other simulators don't count](#crashes-on-other-simulators-dont-count) | One crash no longer fails every lane | `inject/runner/Crashes.swift` | `speed` |
 | [Idle without the animations report](#idle-without-the-animations-report) | Avoids a hang of a minute | `inject/runner/Waits.swift` | `waits`; on only with animations off |
 | [Evidence and costs](#evidence-and-costs) | A rerun saved for each failure | `inject/runner/Suites.swift`, `Costs.swift` | `all` |
 | [A runner without accessibility](#a-runner-without-accessibility) | 5.0 to 2.5 s to the first test | `inject/runner/Start.swift` | `speed` |
@@ -351,6 +352,15 @@ wait for `isHittable` and `isEnabled`.
 A button in a menu that is opening has its identifier 0.1 to 0.2 s before its label, so a test that finds it by the one reads "" for the other.
 ios-slim reads an empty label again while the screen is still changing, for 0.5 s at most, and once only for a button that really has none. **Without
 ios-slim:** find the button by its label, or wait for the label.
+
+### Crashes on other simulators don't count
+
+When an app crashes, Xcode tells every test runner on the Mac, by the name of the process alone. The test that is running then fails on *each*
+simulator with an app of that name: other lanes, another agent's run, a second checkout. It says `Critical process Demo crashed in (null)`, and its
+own app is fine. The message has the process id and not the simulator, and the crash report comes seconds too late. But every process on a simulator
+is started by that simulator's own `launchd_sim`, the test runner too. So the runner looks four times a second who started each new process, at 0.35
+ms a look, and ignores a crash of one with another parent than its own. An app that crashed before the runner saw it counts as the test's own.
+[Measured](evidence.md#crashes-on-other-simulators). **Without ios-slim:** run a test again alone if it failed with that message.
 
 ### Idle without the animations report
 

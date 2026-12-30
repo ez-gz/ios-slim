@@ -63,6 +63,7 @@ Most of this happened as one private app's suite, 250 to 300 tests on one shared
 | Ask one particular simulator to hand over | It was in the middle of a long class: over a minute | Whichever is through first. Ask once: a repeated request sends a second one home |
 | Ask for simulators while a class is left on the list | A misspelled class never leaves it: 49 simulators asked for in 13 minutes | Stop when a simulator could run nothing |
 | Keep test databases between runs | Never vacuumed, so every search took 220 to 310 ms | `VACUUM (ANALYZE)` once after filling, 2.6 s: 10 to 30 ms. `ANALYZE` alone didn't help |
+| Don't let test databases wait for the disk (`synchronous_commit = off`) | A commit took 0.1 ms in place of 3.8, and 80 UI test runs in pairs were no faster | Leave it on |
 | Load the Mac to see how it copes | Four compiles beside a run froze everybody's databases for two minutes | Repeat the test. At low priority (`taskpolicy -c utility`) four compiles delayed nothing by more than 16 ms |
 
 **A new simulator is slow without ios-slim too.** One that was never slimmed hung in 3 of 4 launches in its first five minutes. If the first test on a
@@ -76,6 +77,13 @@ each on something an earlier class had left. One had passed for weeks on another
 - **"Executed 0 tests, with 0 failures".** XCTest prints it after a crash, about what came after. "Restarting after unexpected exit" also comes after
   an ordinary failure. Read each test's own line, and count what should have run. We once believed a wrapper's exit code: "clean", for a run with 2
   failures and about 20 tests that never ran.
+- **`Critical process X crashed in (null)`.** The crash can have been on another simulator. Xcode tells every test runner by the name of the process,
+  so one crash failed the test that was running on every simulator with that app: 284 such failures in 18 runs. The crash report names the simulator,
+  but it is there 1 to 9 s after the crash and the test fails within two. From the 25th report of an app on, macOS wrote hardly any. A first fix that
+  read the reports ignored none of 15 crashes. A second looked up where new processes run, and still let 1 or 2 of 13 tests fail: on a very busy Mac
+  an app was iOS's launcher, `xpcproxy_sim`, for up to 36 s, and we had stopped looking after ten. A third had the app note its own id, and ignored an
+  app that died before it could. What a process has from its first moment is its parent, the `launchd_sim` of its simulator. And three
+  crashes had blamed nobody: it takes one while a test launches its app, or many.
 - **The load average.** It read 54 with half the CPU idle, and over 100 on a Mac that was fine: a simulator has hundreds of threads that are ready for
   a moment. Use idle CPU, free memory, and how fast the screen answers.
 - **Wall time on a shared Mac.** We took away about 30 s of tests, and the run went from 605 to 638 s. Somebody was compiling.

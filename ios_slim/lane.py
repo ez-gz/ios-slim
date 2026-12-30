@@ -61,7 +61,7 @@ class Lane:
             self.history.state[test] = "failed"
             twice = " twice" if test in seen_stalls else ""
             self.history.errors.setdefault(test, []).append(
-                f"stalled{twice}: {reason}. In a UI test the usual cause is a system alert over the app")
+                f"stalled{twice}: {reason}. In a UI test the usual cause is a system alert over the app, or that it crashed at launch")
             with self.results.lock:
                 self.results.retried = [t for t in self.results.retried if t != test]
             skip.append(test)

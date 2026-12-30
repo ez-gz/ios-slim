@@ -1,5 +1,4 @@
 import os, re, time
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from ios_slim import backend, child
@@ -60,15 +59,14 @@ class Parts(Sandbox):
     def test_a_failed_request_replies_and_fails_the_run(self):
         folder = self.base / "scratch" / "first"
         request, reply = folder / "host.request", folder / "host.ack"
-        problems, ended = [], []
-
-        def sleep(_):
-            request.write_text("one\nopen\ntwo words")
-            ended.append(time.monotonic())
-
+        folder.mkdir(parents=True, exist_ok=True)
+        request.write_text("of a stopped run")
+        backend.forget("first")
+        self.assertFalse(request.exists())
+        request.write_text("one\nopen\ntwo words")   # it is there before `answer` starts, and the tests are over
+        problems, ended = [], [time.monotonic()]
         command = 'answer() { echo "$IOS_SLIM_LANE:$2"; echo "no data" >&2; exit 1; }; answer'
-        with patch.object(backend, "time", SimpleNamespace(sleep=sleep)):
-            backend.answer(str(self.project), command, "first", {"IOS_SLIM_LANE": "2"}, ended, problems)
+        backend.answer(str(self.project), command, "first", {"IOS_SLIM_LANE": "2"}, ended, problems)
         self.assertEqual(reply.read_text(), "one\nfailed\n2:two words\n")
         self.assertEqual(problems, ["request open two words failed: no data"])
         self.assertFalse(request.exists())

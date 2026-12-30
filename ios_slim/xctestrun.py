@@ -7,7 +7,7 @@ from . import build, config
 # Fast waits need the taps library to let the screen settle, so disabling taps also disables fast waits.
 WAITS = "changes first idle"
 PARTS = {"waits": WAITS, "taps": WAITS + " still touch lost covered", "scroll": "scroll",
-         "session": "session", "speed": "speed libraries start", "slim": ""}
+         "session": "session", "speed": "speed libraries start crashes", "slim": ""}
 
 
 def read_targets(path):
