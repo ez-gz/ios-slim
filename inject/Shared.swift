@@ -18,13 +18,6 @@ enum Shared {
     @discardableResult static func write(_ text: String, to name: String) -> Bool {
         (try? text.write(toFile: folder + "/" + name, atomically: true, encoding: .utf8)) != nil
     }
-    /// The app says which processes are this simulator's own: Xcode also tells the runner of crashes on others.
-    static func noteProcess() {
-        let file = open(folder + "/processes", O_WRONLY | O_CREAT | O_APPEND, 0o644), line = "\(getpid())\n"
-        guard file >= 0 else { return }
-        Darwin.write(file, line, line.utf8.count)
-        close(file)
-    }
     static func notification(_ name: String) -> String { "ios-slim.\(device).\(name)" }
 
     /// A number both processes have in memory: how often the app has laid something out.

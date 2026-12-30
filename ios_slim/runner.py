@@ -195,6 +195,7 @@ class Run:
             with concurrent.futures.ThreadPoolExecutor(1) as pool:   # its end waits for a request that is still going
                 request, answers = plan.settings["request"], None
                 if request:
+                    backend.forget(udid)
                     answers = pool.submit(backend.answer, results.root, request, udid, {**env, **given}, ended, results.problems)
                 try:
                     log = lane.Lane(self, worker, number, udid, first).tests(path, unit)
