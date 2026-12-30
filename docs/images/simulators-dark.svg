@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 372" width="720" height="372" role="img" font-size="14" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Seconds for the same 71 UI tests on 1, 2, 3, 4, 5 and 6 simulators. Xcode: 1203, 682, 585, 509, 510, 468. ios-slim, nothing changed in the project: 665, 360, 268, 222, 203, 200. ios-slim, animations off: 549, 298, 222, 185, 175, 176</title>
+  <!-- From docs/evidence.md, "More simulators". Also in the other file and README.md. -->
+  <circle cx="67" cy="19" r="5" fill="#8b949e"/><text x="78" y="24" fill="#f0f6fc">Xcode</text>
+  <circle cx="143.25" cy="19" r="5" fill="#1a5fd0"/><text x="154.25" y="24" fill="#f0f6fc">ios-slim, nothing changed in the project</text>
+  <circle cx="445.25" cy="19" r="5" fill="#58a0f8"/><text x="456.25" y="24" fill="#f0f6fc">ios-slim, animations off</text>
+  <path d="M62 312.0H696" stroke="#30363d"/><text x="52" y="316.5" text-anchor="end" font-size="13" fill="#9198a1">0</text>
+  <path d="M62 224.7H696" stroke="#30363d"/><text x="52" y="229.2" text-anchor="end" font-size="13" fill="#9198a1">400 s</text>
+  <path d="M62 137.3H696" stroke="#30363d"/><text x="52" y="141.8" text-anchor="end" font-size="13" fill="#9198a1">800 s</text>
+  <path d="M62 50.0H696" stroke="#30363d"/><text x="52" y="54.5" text-anchor="end" font-size="13" fill="#9198a1">1,200 s</text>
+  <text x="88.0" y="332" text-anchor="middle" font-size="13" fill="#9198a1">1 simulator</text>
+  <text x="204.4" y="332" text-anchor="middle" font-size="13" fill="#9198a1">2</text>
+  <text x="320.8" y="332" text-anchor="middle" font-size="13" fill="#9198a1">3</text>
+  <text x="437.2" y="332" text-anchor="middle" font-size="13" fill="#9198a1">4</text>
+  <text x="553.6" y="332" text-anchor="middle" font-size="13" fill="#9198a1">5</text>
+  <text x="670.0" y="332" text-anchor="middle" font-size="13" fill="#9198a1">6</text>
+  <path d="M88.0 49.3L204.4 163.1L320.8 184.3L437.2 200.9L553.6 200.7L670.0 209.8" fill="none" stroke="#8b949e" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="88.0" cy="49.3" r="4.5" fill="#8b949e" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="204.4" cy="163.1" r="4.5" fill="#8b949e" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="320.8" cy="184.3" r="4.5" fill="#8b949e" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="437.2" cy="200.9" r="4.5" fill="#8b949e" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="553.6" cy="200.7" r="4.5" fill="#8b949e" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="670.0" cy="209.8" r="4.5" fill="#8b949e" stroke="#0d1117" stroke-width="2"/>
+  <path d="M88.0 166.8L204.4 233.4L320.8 253.5L437.2 263.5L553.6 267.7L670.0 268.3" fill="none" stroke="#1a5fd0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="88.0" cy="166.8" r="4.5" fill="#1a5fd0" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="204.4" cy="233.4" r="4.5" fill="#1a5fd0" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="320.8" cy="253.5" r="4.5" fill="#1a5fd0" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="437.2" cy="263.5" r="4.5" fill="#1a5fd0" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="553.6" cy="267.7" r="4.5" fill="#1a5fd0" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="670.0" cy="268.3" r="4.5" fill="#1a5fd0" stroke="#0d1117" stroke-width="2"/>
+  <path d="M88.0 192.1L204.4 246.9L320.8 263.5L437.2 271.6L553.6 273.8L670.0 273.6" fill="none" stroke="#58a0f8" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="88.0" cy="192.1" r="4.5" fill="#58a0f8" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="204.4" cy="246.9" r="4.5" fill="#58a0f8" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="320.8" cy="263.5" r="4.5" fill="#58a0f8" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="437.2" cy="271.6" r="4.5" fill="#58a0f8" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="553.6" cy="273.8" r="4.5" fill="#58a0f8" stroke="#0d1117" stroke-width="2"/>
+  <circle cx="670.0" cy="273.6" r="4.5" fill="#58a0f8" stroke="#0d1117" stroke-width="2"/>
+  <text x="102.0" y="69.3" text-anchor="start" fill="#f0f6fc">1,203</text>
+  <text x="88.0" y="155.8" text-anchor="middle" fill="#f0f6fc">665</text>
+  <text x="88.0" y="213.1" text-anchor="middle" fill="#f0f6fc">549</text>
+  <text x="437.2" y="189.9" text-anchor="middle" fill="#f0f6fc">509</text>
+  <text x="437.2" y="252.5" text-anchor="middle" fill="#f0f6fc">222</text>
+  <text x="437.2" y="292.6" text-anchor="middle" fill="#f0f6fc">185</text>
+  <text x="670.0" y="198.8" text-anchor="middle" fill="#f0f6fc">468</text>
+  <text x="670.0" y="257.3" text-anchor="middle" fill="#f0f6fc">200</text>
+  <text x="670.0" y="294.6" text-anchor="middle" fill="#f0f6fc">176</text>
+  <text x="62" y="362" font-size="13" fill="#9198a1">Seconds for the same 71 UI tests, one run each. Every simulator was off at the start.</text>
+</svg>

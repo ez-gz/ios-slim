@@ -86,7 +86,9 @@ each on something an earlier class had left. One had passed for weeks on another
   crashes had blamed nobody: it takes one while a test launches its app, or many.
 - **The load average.** It read 54 with half the CPU idle, and over 100 on a Mac that was fine: a simulator has hundreds of threads that are ready for
   a moment. Use idle CPU, free memory, and how fast the screen answers.
-- **Wall time on a shared Mac.** We took away about 30 s of tests, and the run went from 605 to 638 s. Somebody was compiling.
+- **Time on a shared Mac.** We took away about 30 s of tests, and the run went from 605 to 638 s: somebody was compiling. Another afternoon the same
+  tests took up to 26% longer. To compare two runs, take the tests that the change doesn't touch: the median of their ratios says how much slower the
+  Mac was.
 - **Memory of a fresh simulator.** One prepared in another way seemed to save 475 MB after 30 s. A minute later most of that was gone. Compare at the
   same age, three minutes or more, on the same macOS: one version had a bug worth 2 GB a simulator.
 - **A test that can't fail.** A test of the sort order passed with the list upside down, because the rows had nothing to compare. Break the app to see

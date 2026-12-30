@@ -94,6 +94,7 @@ those of other simulators](how-it-works.md#crashes-on-other-simulators-dont-coun
 | What you see | Why |
 |---|---|
 | Fails alone, or with `--backwards` or `--share tests` | It needs data that an earlier test made. Let it make its own |
+| A tap after `typeText` hits the wrong row | The search came back and the list moved after the test had found the row. First wait for what only the finished search shows |
 | Passes with `--lanes 1` | Simulators share a backend, account, port or `/tmp` file. One for each with `lane.up`, or `"lanes": 1` |
 | Passes with `--without session` | Your `SlimReset` leaves something behind: a cache, the keychain, files, a `static let` |
 | The same, and the reset is complete | A race in the app that the 6 s of a launch had hidden, such as a second load that replaces what is on the screen. Fix the app: a quick user meets it too |

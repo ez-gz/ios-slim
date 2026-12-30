@@ -71,6 +71,35 @@ count. No test failed in any of these runs. Average seconds until an agent has i
 Three simulators as Xcode makes them load a Mac for a long time after their first boot: about 390 of their services were waiting for the two slow
 cores. The three slim ones, idle at that moment, had none. All six were on during every run. Another project ran one short test in the second round.
 
+## More simulators
+
+How much does a second simulator bring, or a sixth? `bench/scale.sh` ran the 71 tests of `examples/Controls` on one to six, once each, in the night of
+2026-12-30. Nothing else ran but two idle simulators. Every simulator was off at the start, so each time has the boots in it. Seconds from the command
+to the result:
+
+| Simulators | Xcode's parallel testing | ios-slim, nothing changed | ios-slim, animations off | Memory free at the lowest: Xcode | ios-slim |
+|---|---|---|---|---|---|
+| 1 | 1,203 | 665 | 549 | 60% | 61% |
+| 2 | 682 | 360 | 298 | 56% | 62% |
+| 3 | 585 | 268 | 222 | 51% | 59% |
+| 4 | 509 | 222 | 185 | 49% | 57% |
+| 5 | 510 | 203 | 175 | 42% | 56% |
+| 6 | 468 | 200 | 176 | 41% | 59% |
+
+No test failed and nothing was swapped in any of the 18 runs. The app was launched for every test, also with ios-slim.
+
+- **Two simulators with ios-slim were faster than six with Xcode:** 360 and 298 s against 468 s.
+- **The lead grows with the simulators:** from 1.8 to 2.3 times as fast with nothing changed, and from 2.2 to 2.7 with the animations off.
+- **After the fourth there is little left, for both.** From four to six Xcode took 8% less time and ios-slim 10% and 5%. With one run each that can
+  be chance.
+- **It isn't the memory that ends it** on this Mac with 32 GB. Six simulators as Xcode makes them left 41% free, and six slim ones 59%. Slim ones
+  should help more on a Mac with less, but nobody has measured that.
+- **It is partly the CPU:** a test took 24% longer on six simulators than on one with Xcode, and 17 to 19% with ios-slim.
+- **Where ios-slim still loses time:** it opens its simulators one after the other, 15 to 24 s each, and the sixth was ready after 100 s of the 200.
+  It keeps them on for half an hour, so a run soon after another doesn't wait for that. That wasn't measured.
+
+**One simulator's memory,** five minutes after its boot, one measurement: 2,145 MB as Xcode makes it, 869 MB slim (216 processes against 106).
+
 ## Step by step, on the same simulator
 
 13 ordinary UI tests, on one simulator that was slim in all four, with the app built already. `bench/run.sh 4` ran them 16 times on 2026-12-28, four
@@ -189,12 +218,12 @@ log](https://github.com/ez-gz/ios-slim/actions/runs/52468313714/job/162313611728
   that shows up one time in twenty, or in a slow backend, isn't among them.
 - **How it does beside other tools that share or slim simulators.** [Three agents](#three-agents-three-apps) were timed on such simulators, not with
   the tools themselves.
-- **How it compares with Xcode's own parallel testing in a long suite.** Measured only with the demo's 14 tests.
+- **How it compares with Xcode's own parallel testing in a suite of hundreds.** The longest compared has [71 tests](#more-simulators).
 - **What each part gains alone** over plain XCTest. `--without` makes it easy to measure; nobody has.
 - **That tests are less flaky, or more.** Nobody counted before and after.
-- **What slimming saves in memory** on a macOS without the memory bug. Only the slim side was measured here.
+- **That slim simulators let a Mac with 8 or 16 GB run more of them.** Measured only with 32 GB, where [memory wasn't the limit](#more-simulators).
 - **React Native and Flutter apps.** Nobody has timed one.
-- Smaller gaps: three simulators against four, the compile cache in a second project, screen recording off by itself, and the speed library without
+- Smaller gaps: the compile cache in a second project, screen recording off by itself, and the speed library without
   the `URLCache` change that its first measurement had.
 
 ## Measure it on your own project
