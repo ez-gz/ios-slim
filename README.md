@@ -21,6 +21,15 @@ side is the fourth bar: animations are off, and the app resets itself instead of
 - **Several agents at once, each on its own app:** three that started together had their results after 55 s on average, instead of 237 s with
   `xcodebuild test` and a simulator each. Two of the three apps could reset themselves. With nothing changed in any it was 136 s. When all three
   used one simulator without a queue, more than half of the tests failed. [How that was measured](docs/evidence.md#three-agents-three-apps).
+- **More simulators at once:** on four, 71 tests took 222 s with nothing changed and 185 s with animations off. Xcode's parallel testing took 509 s.
+  Two simulators with ios-slim were faster than six with Xcode. After the fourth, more bring little to either. [All the
+  numbers](docs/evidence.md#more-simulators).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/simulators-dark.svg">
+  <img src="docs/images/simulators-light.svg" alt="Seconds for the same 71 UI tests on 1, 2, 3, 4, 5 and 6 simulators. Xcode: 1203, 682, 585, 509, 510, 468. ios-slim with nothing changed: 665, 360, 268, 222, 203, 200. With animations off: 549, 298, 222, 185, 175, 176.">
+</picture>
+
 - **It still finds the bugs.** Of [11 planted in the demo](docs/evidence.md#does-it-find-the-same-bugs), it found 10, and Xcode's timing 11. The
   other is a button whose first tap does nothing: ios-slim taps again, says so in its report, and the test passes.
 - **It handles the usual controls.** [71 tests](docs/evidence.md#does-it-handle-every-control) of menus, pickers, swipes, sheets and drags, in UIKit

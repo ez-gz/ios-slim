@@ -29,7 +29,7 @@ name. Its decisions stand unless the task is to change them. Before you try to m
 | `kit/` | Files that users copy into their project. The demo compiles `SlimReset.swift` too |
 | `examples/Demo` | An ordinary app with ordinary UI tests, in SwiftUI and (scheme `DemoUIKit`) in UIKit |
 | `examples/Controls` | 63 small screens, one for each common control or gesture, and 71 UI tests that count what happened |
-| `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `agents.sh` times three agents at once; `bugs.sh` plants bugs and compares what is found; `compare.py`, `where.py` read the logs |
+| `bench/` | `plain.sh` makes the numbers of the README's chart; `run.sh` times one part after the other; `agents.sh` times three agents at once; `scale.sh` runs one suite on 1 to 6 simulators; `crashes.sh` crashes the app on another simulator; `bugs.sh` plants bugs and compares what is found; `compare.py`, `where.py` read the logs |
 | `tests/` | Of everything in Python, with a stand-in for `xcodebuild`. No simulator |
 
 ## Where to start

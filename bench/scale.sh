@@ -53,10 +53,16 @@ stop() { local all; all="$1 $(below "$1")"; kill -TERM $all 2>/dev/null; sleep 5
 swapped() { sysctl -n vm.swapusage | sed 's/.*used = \([0-9]*\).*/\1/'; }
 free() { memory_pressure | sed -n 's/.*free percentage: \([0-9]*\)%.*/\1/p'; }
 
+xcode_said() {   # from its result: in its log some lines are broken by others
+  xcrun xcresulttool get test-results summary --compact --path "$1" 2>/dev/null | /usr/bin/python3 -c 'import json, sys
+print("{passedTests} passed, {failedTests} failed".format(**json.load(sys.stdin)))' 2>/dev/null
+}
+
 one() {   # the kind, how many simulators, the round. Fails if the Mac was in trouble
-  local log="$out/$1-$2-$3.txt" n=$2 start code bad=0 least=100 level now first said xcode took used
+  local log="$out/$1-$2-$3.txt" result="$out/$1-$2-$3.xcresult" n=$2
+  local start code bad=0 least=100 level now first said xcode took used
   xcode=(xcodebuild test -project Controls.xcodeproj -scheme Controls -destination "id=$plain" -derivedDataPath "$out/build"
-    -parallel-testing-enabled YES -parallel-testing-worker-count "$n" ${only[@]+"${only[@]/#/-only-testing:}"})
+    -resultBundlePath "$result" -parallel-testing-enabled YES -parallel-testing-worker-count "$n" ${only[@]+"${only[@]/#/-only-testing:}"})
   [ -z "${BEFORE:-}" ] || $BEFORE
   all_off; sleep 10
   first=$(swapped); start=$SECONDS
@@ -74,8 +80,9 @@ one() {   # the kind, how many simulators, the round. Fails if the Mac was in tr
   done
   wait $running; code=$?; running=; took=$((SECONDS - start))
   if ((bad >= 2)); then code=trouble; fi
-  said=$(grep -E '^[0-9]+ passed, ' "$log" | tail -1 | cut -d, -f1,2)   # ios-slim says it, Xcode's have to be counted
-  [ -n "$said" ] || said="$(grep -c "^Test case .* passed on " "$log") passed, $(grep -c "^Test case .* failed on " "$log") failed"
+  said=$(grep -E '^[0-9]+ passed, ' "$log" | tail -1 | cut -d, -f1,2)
+  [ -n "$said" ] || said=$(xcode_said "$result")
+  rm -rf "$result"
   used=$(sed -n 's/^[0-9]* passed, .* on \([0-9]*\) simulators*.*/\1/p' "$log" | tail -1)
   [ -n "$used" ] || used=$(grep -oE "'(Clone [0-9]+ of )?plain scale" "$log" | sort -u | grep -c .)
   printf '%s\t%s\t%s\t%s s\texit %s\t%s\tused %s\tleast free %s%%\tswapped %s MB\n' "$1" "$n" "$3" "$took" "$code" "$said" "$used" \

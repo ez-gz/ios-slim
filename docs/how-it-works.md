@@ -241,10 +241,10 @@ with `launchctl bootout`. Restarting the simulator for them had cost every run 3
 
 ### As many simulators as fit
 
-A UI test mostly waits, so one simulator leaves most of a Mac idle. The gain ends somewhere: on eight fast cores [a fifth and a
-sixth](evidence.md#four-five-or-six-simulators) saved 7% together, each test took 22% longer, and tests began to fail. **Can go wrong:** tests that
-are only just fast enough fail, and tests that share a database break each other. **Without ios-slim:**
-`xcodebuild test -parallel-testing-enabled YES`, for one run.
+A UI test mostly waits, so one simulator leaves most of a Mac idle: [71 tests](evidence.md#more-simulators) took 549 s on one and 185 s on four. The
+gain ends somewhere: on eight fast cores [a fifth and a sixth](evidence.md#four-five-or-six-simulators) saved 7% together, each test took 22% longer,
+and tests began to fail. **Can go wrong:** tests that are only just fast enough fail, and tests that share a database break each other. **Without
+ios-slim:** `xcodebuild test -parallel-testing-enabled YES`, for one run.
 
 ### One list of classes
 
