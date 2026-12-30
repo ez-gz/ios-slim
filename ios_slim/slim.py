@@ -139,7 +139,7 @@ def _turn():
     """Two boot at a time, whoever asks. A boot takes all the CPU it gets: with six at once the first was ready after 37 s, not 3."""
     config.ensure_home()
     with contextlib.ExitStack() as files:
-        slots, mine = [files.enter_context(open(f"{config.HOME}/boot-{n}", "a")) for n in range(AT_ONCE)], None
+        slots, mine = [files.enter_context(open(f"{config.HOME}/turn-boot-{n}", "a")) for n in range(AT_ONCE)], None
         while mine is None:
             for slot in slots:
                 with contextlib.suppress(BlockingIOError):
