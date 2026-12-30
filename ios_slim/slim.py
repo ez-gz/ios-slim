@@ -14,10 +14,11 @@ Before adding a service, boot without it and check for endless retries. Leave th
   contacts, photos (assetsd), location, the share sheet, speech, notifications, the store, accounts, the keyboard,
     testmanagerd: apps or XCTest use them.
 """
-import argparse, concurrent.futures, contextlib, functools, json, os, plistlib, re, subprocess, time
+import argparse, concurrent.futures, contextlib, fcntl, functools, json, os, plistlib, re, subprocess, time
 
 from . import config, queue
 
+AT_ONCE = 2
 GROUPS = {
     "widgets": "chronod PosterBoard liveactivitiesd",
     "news": "newsd tipsd ap.promotedcontentd",
@@ -133,7 +134,29 @@ def _write(udid, off):
         os.replace(path + ".new", path)
 
 
+@contextlib.contextmanager
+def _turn():
+    """Two boot at a time, whoever asks. A boot takes all the CPU it gets: with six at once the first was ready after 37 s, not 3."""
+    config.ensure_home()
+    with contextlib.ExitStack() as files:
+        slots, mine = [files.enter_context(open(f"{config.HOME}/boot-{n}", "a")) for n in range(AT_ONCE)], None
+        while mine is None:
+            for slot in slots:
+                with contextlib.suppress(BlockingIOError):
+                    fcntl.flock(slot, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    mine = slot
+                    break
+            else:
+                time.sleep(0.2)
+        yield
+
+
 def _wait_booted(udid):
+    with _turn():
+        _boot(udid)
+
+
+def _boot(udid):
     # After a restart of the Mac the iOS runtime takes up to a minute to mount, and booting fails until it has.
     for _ in range(12):
         out = simctl("bootstatus", udid, "-b", supervised=True)

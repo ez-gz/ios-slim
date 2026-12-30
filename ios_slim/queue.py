@@ -10,7 +10,6 @@ HOME = config.HOME
 STATE = HOME + "/state.json"
 TIGHT = 15         # below this much free memory only one may be busy
 ROOM_FOR = 6.0      # seconds a reading of the Mac is good for
-PLAN_FOR = 60.0     # and one that had room for several, until they are open: while they boot, a new one would only see a busy Mac
 GRACE = 5.0         # after a job's process dies, its xcodebuild is stopped (child.py): at most 3 s
 PATIENCE = 120      # seconds after which a Mac that is only busy gets its first simulator all the same
 SERVICES = "/private/var/tmp/com.apple.CoreSimulator.SimDevice."   # and a simulator's id: the folder that says what is off in it (slim.py)
@@ -87,7 +86,7 @@ def locked(uninstall=False):
             return
         room, c = state.get("room") or {}, config.mac()
         late = not core.busy(state) and any(now - max(j["joined"], state.get("ended", 0)) > PATIENCE for j in state["jobs"].values())
-        fresh = still_good(room, now)
+        fresh = now - room.get("at", 0) < ROOM_FOR
         fits = int(fresh and room["ok"])
         if fresh and not fits:
             fits = int(late and room.get("healthy", False))
@@ -144,13 +143,7 @@ def tell_yields(state):
         lane["said"] = lane["yielding"]
 
 
-def still_good(room, now, spare=0):
-    return now - room.get("at", 0) < (max(PLAN_FOR, ROOM_FOR) if room.get("ok") else ROOM_FOR) - spare
-
-
 def cannot_open(state, c):
-    if core.opening(state) >= core.AT_ONCE:
-        return "others are starting"
     if len(state["lanes"]) >= c["lanes"]:
         return f"all {c['lanes']} are on"
     limit, why = cap(c)
@@ -168,8 +161,8 @@ def no_more(state, c):
 
 def must_look(state, now):
     """Whether a new simulator is what's missing and nobody has just read the Mac. Then the caller does."""
-    room = state.get("room") or {}
-    if cannot_open(state, config.mac()) or still_good(room, now, 1):
+    room = state.get("room") or {"at": 0}
+    if cannot_open(state, config.mac()) or now - room["at"] < ROOM_FOR - 1:
         return False
     state["room"] = {"ok": 0, "why": room.get("why") or "reading the Mac", "at": now}
     return True
