@@ -80,7 +80,9 @@ each on something an earlier class had left. One had passed for weeks on another
 - **`Critical process X crashed in (null)`.** The crash can have been on another simulator. Xcode tells every test runner by the name of the process,
   so one crash failed the test that was running on every simulator with that app: 284 such failures in 18 runs. The crash report names the simulator,
   but it is there 1 to 9 s after the crash and the test fails within two. From the 25th report of an app on, macOS wrote hardly any. A first fix that
-  read the reports ignored none of 15 crashes. And three crashes had blamed nobody: it takes one while a test launches its app, or many.
+  read the reports ignored none of 15 crashes. A second looked up where new processes run, and still let 1 or 2 of 13 tests fail: on a very busy Mac
+  an app was iOS's launcher, `xpcproxy_sim`, for up to 36 s, and we had stopped looking after ten. Now the app says itself that it is there. And three
+  crashes had blamed nobody: it takes one while a test launches its app, or many.
 - **The load average.** It read 54 with half the CPU idle, and over 100 on a Mac that was fine: a simulator has hundreds of threads that are ready for
   a moment. Use idle CPU, free memory, and how fast the screen answers.
 - **Wall time on a shared Mac.** We took away about 30 s of tests, and the run went from 605 to 638 s. Somebody was compiling.
