@@ -153,12 +153,12 @@ starts the same app again and again and kills it with `SIGABRT`. One run each, 2
 
 | | Crashes | Tests failed |
 |---|---|---|
-| `xcodebuild`, crashes on another simulator | 31 | 13 of 13 |
+| Xcode's own behavior (`--without all`), crashes on another simulator | 31 | 13 of 13 |
 | ios-slim, crashes on another simulator | 79 | 0 of 13 |
 | ios-slim, crashes on the tests' own simulator | 3 | 2 of 13, as they should |
 
-Far more crashes than real life has, so it shows what can happen, not how often. [How it
-works](how-it-works.md#crashes-on-other-simulators-dont-count).
+The first row is ios-slim without its libraries, not `xcodebuild` itself. Far more crashes than real life has, so it shows what can happen, not how
+often. [How it works](how-it-works.md#crashes-on-other-simulators-dont-count).
 
 ## Another Mac: GitHub's
 
