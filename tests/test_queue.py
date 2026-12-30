@@ -298,6 +298,25 @@ class Queue(Sandbox):
         self.assertIsNone(self.wait_beside(3, "macOS reports critical memory pressure\n")[0])
         self.assertIsNone(self.wait_beside(1, "CPU only 3% idle (need 8%)\n", busy=True)[0])
 
+    def test_a_reading_opens_as_many_as_it_says_less_those_that_are_starting(self):
+        self.devices("first", "second", "third", "fourth")
+        said = lambda count: patch("subprocess.run", return_value=SimpleNamespace(returncode=0, stdout=f"{count}\n", stderr=""))
+        with queue.locked() as (state, _):
+            state["room"] = None
+        job = self.join(4)
+        for count, held in (2, ["1", "2"]), (2, ["1", "2"]), (3, ["1", "2", "3"]):   # the second time both are still starting
+            with said(count):
+                queue.look_for_room()
+            for _ in range(2):   # what was read is spent once
+                with queue.locked() as (state, _):
+                    self.assertEqual(core.lanes_of(state, job), held)
+        for n in "123":
+            queue.ready(job, n)
+        with said(1):
+            queue.look_for_room()
+        with queue.locked() as (state, _):
+            self.assertEqual(core.lanes_of(state, job), ["1", "2", "3", "4"])
+
     def test_no_wait_message_for_extra_lanes(self):
         self.devices("only")
         job = self.join(2)

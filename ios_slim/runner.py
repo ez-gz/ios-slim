@@ -155,14 +155,10 @@ class Run:
                 self.guard = subprocess.Popen([sys.executable, "-I", HERE + "/machine.py", "--watch", str(os.getpid())])
                 threading.Thread(target=self.results.pulse, daemon=True).start()
             self.lanes_used += 1
-            before = len(self.results.logs)
             first, self.unit_given = not self.unit_given, True
             futures.append(pool.submit(self.run_lane, self.lanes_used, *granted, first))
-            # Not two app installs and first launches at once.
-            while not futures[-1].done() and not self.stop.is_set():
-                if shares() and any(log.state for log in self.results.logs[before:]):
-                    break
-                time.sleep(0.5)
+            while not shares() and not futures[-1].done() and not self.stop.is_set():
+                time.sleep(0.1)
 
     def run_lane(self, worker, number, udid, first):
         """`worker` counts the lanes this run was given. `number` is the lane's in the queue: one given back can come again."""

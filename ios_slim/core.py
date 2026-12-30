@@ -2,7 +2,7 @@
 
 First lanes before extras, then least recent lane time (halved hourly), then arrival order.
 The session holding most yields between classes, never its last lane. Nothing is killed for fairness.
-Open one lane at a time while there is room. A falling cap reclaims lanes one by one; low memory caps use at one.
+Open as many lanes as there is room for, together. A falling cap reclaims lanes one by one; low memory caps use at one.
 """
 HALF_LIFE = 3600.0
 
@@ -83,7 +83,7 @@ def in_line(state, now):
 
 
 def schedule(state, now, room, provisioned, cap=99):
-    """Hands out what is free. `room`: the Mac can take one more simulator. `provisioned`: lane numbers that exist.
+    """Hands out what is free. `room`: how many more simulators the Mac can take. `provisioned`: lane numbers that exist.
     `cap`: how many may be busy at once just now."""
     granted = []
     for n in state["lanes"].keys() - set(provisioned):
@@ -101,8 +101,9 @@ def schedule(state, now, room, provisioned, cap=99):
             state["lanes"][n].update(job=job["id"], since=now, yielding=False, tag=job.get("tag"))
         else:
             unopened = [n for n in provisioned if n not in state["lanes"]]
-            if not room or not unopened or any(lane["opening"] for lane in state["lanes"].values()):
+            if room <= 0 or not unopened:
                 break
+            room -= 1
             n = min(unopened, key=int)
             state["lanes"][n] = {"job": job["id"], "since": now, "opening": True, "yielding": False, "tag": job.get("tag")}
         granted.append((job["id"], n))

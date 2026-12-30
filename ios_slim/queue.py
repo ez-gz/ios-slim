@@ -87,10 +87,12 @@ def locked(uninstall=False):
         room, c = state.get("room") or {}, config.mac()
         late = not core.busy(state) and any(now - max(j["joined"], state.get("ended", 0)) > PATIENCE for j in state["jobs"].values())
         fresh = now - room.get("at", 0) < ROOM_FOR
-        has_room = fresh and room["ok"]
-        if fresh and not has_room:
-            has_room = late and room.get("healthy", False)
-        core.schedule(state, now, has_room, [str(n + 1) for n in range(c["lanes"])], cap(c)[0])
+        fits = int(fresh and room["ok"])
+        if fresh and not fits:
+            fits = int(late and room.get("healthy", False))
+        granted = core.schedule(state, now, fits, [str(n + 1) for n in range(c["lanes"])], cap(c)[0])
+        if fresh:   # each reading is spent once
+            room["ok"] = max(0, fits - sum(state["lanes"][n]["opening"] for _, n in granted))
         tell_yields(state)
         after = json.dumps(state, indent=1)
         if after != before:
@@ -142,8 +144,6 @@ def tell_yields(state):
 
 
 def cannot_open(state, c):
-    if any(lane["opening"] for lane in state["lanes"].values()):
-        return "another simulator is starting"
     if len(state["lanes"]) >= c["lanes"]:
         return f"all {c['lanes']} are on"
     limit, why = cap(c)
@@ -164,20 +164,23 @@ def must_look(state, now):
     room = state.get("room") or {"at": 0}
     if cannot_open(state, config.mac()) or now - room["at"] < ROOM_FOR - 1:
         return False
-    state["room"] = {"ok": False, "why": room.get("why") or "reading the Mac", "at": now}
+    state["room"] = {"ok": 0, "why": room.get("why") or "reading the Mac", "at": now}
     return True
 
 
 def look_for_room():
-    """Reads the Mac: ~4 s, so not while holding the lock."""
+    """Reads the Mac: ~4 s, so not while holding the lock. Those that are starting hardly show in it yet: they are taken off."""
     c = config.mac()
     out = subprocess.run([sys.executable, "-I", os.path.dirname(os.path.abspath(__file__)) + "/machine.py", "--check",
-                          "--idle", str(c["idle"]), "--free", str(c["free"])], capture_output=True, text=True)
-    why = out.stdout.strip()
+                          "--idle", str(c["idle"]), "--free", str(c["free"]), "--lanes", str(c["lanes"])], capture_output=True, text=True)
+    why, more = ("", int(out.stdout)) if not out.returncode else (out.stdout.strip(), 0)
     if out.returncode and not why:
         why = f"machine.py, which reads the Mac, crashed: {(out.stderr.strip().splitlines() or [out.returncode])[-1]}"
     with locked() as (state, now):
-        state["room"] = {"ok": out.returncode == 0, "healthy": out.returncode != 3, "why": why, "at": now}
+        starting = sum(lane["opening"] for lane in state["lanes"].values())
+        if more and more <= starting:
+            why = "another simulator is starting"
+        state["room"] = {"ok": max(0, more - starting), "healthy": out.returncode != 3, "why": why, "at": now}
 
 
 def kind_of_simulator(listed, device):

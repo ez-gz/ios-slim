@@ -3,8 +3,8 @@
 Never stop a run on load average alone.
 
   machine.py                                 one reading, as JSON
-  machine.py --check [--idle N] [--free N]   say why another simulator should not start now: exit 1 if the Mac is busy,
-                                             3 if it is in trouble, when not even one should
+  machine.py --check [--idle N] [--free N]   say how many more simulators can start now, or why none should: exit 1 if the
+             [--lanes N]                     Mac is busy, 3 if it is in trouble, when not even one should
   machine.py --watch PID                     stop PID (SIGTERM) if the Mac gets into trouble; ends when PID does
 
 Load has reached 54 with the CPU half idle: it counts hundreds of briefly runnable simulator threads.
@@ -19,6 +19,7 @@ import fcntl, json, mmap, os, re, select, signal, struct, subprocess, sys, time
 FROZEN_S = 20      # a normal launch answers in milliseconds; a slow one (first run of a new binary) in a few seconds
 LAG_MS = 2000      # WindowServer normally answers in 3-30 ms
 MIN_FREE = 10      # percent of memory macOS calls free
+EACH = 2 << 30     # memory of one simulator with its app, test runner and xcodebuild
 CRITICAL = 4       # kern.memorystatus_vm_pressure_level: 1 normal, 2 warning, 4 critical
 STRIKES = 3        # bad readings in a row before a run is stopped
 HOME = os.path.abspath(os.environ.get("IOS_SLIM_HOME") or os.path.expanduser("~/.cache/ios-slim"))
@@ -246,11 +247,20 @@ def no_room(r, idle, free):
     return why
 
 
+def fits(r, idle, free, lanes):
+    """How many more simulators, once there is room for one. Each further one needs its share of the idle CPU and EACH of memory."""
+    more = [1 + (r["cpu_idle"] - idle) * lanes // 100]
+    if r["mem_free"] is not None:
+        more.append(1 + int((r["mem_free"] - free) / 100 * sysctl_int("hw.memsize", 8 << 30) // EACH))
+    return max(1, min(more))
+
+
 def main(arguments=None):
     p = argparse.ArgumentParser()
-    p.add_argument("--check", action="store_true", help="say why another simulator should not start")
+    p.add_argument("--check", action="store_true", help="say how many more simulators can start, or why none should")
     p.add_argument("--idle", type=int, default=8, help="percent of CPU idle needed to start")
     p.add_argument("--free", type=int, default=20, help="percent of memory free needed to start")
+    p.add_argument("--lanes", type=int, default=1, help="how many simulators this Mac may have at most")
     p.add_argument("--watch", type=int, help=argparse.SUPPRESS)
     a = p.parse_args(arguments)
     if a.watch:
@@ -282,8 +292,7 @@ def main(arguments=None):
         print(json.dumps(r), flush=True)
         os._exit(0)
     why = no_room(r, a.idle, a.free)
-    if why:
-        print(why, flush=True)
+    print(why or fits(r, a.idle, a.free, a.lanes), flush=True)
     if frozen(r) or trouble(r):
         os._exit(3)
     os._exit(1 if why else 0)

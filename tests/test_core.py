@@ -17,21 +17,22 @@ class Scheduling(unittest.TestCase):
         core.leave(self.s, 1, old)
         new = core.join(self.s, 2, "new")
         self.assertEqual(core.schedule(self.s, 2, False, ["1"]), [])
-        self.assertNotIn("2", self.s["lanes"])   # it mustn't count toward the limit on opening one
+        self.assertNotIn("2", self.s["lanes"])   # it is no lane of ours any more
         self.assertEqual(core.schedule(self.s, 3, True, ["1"]), [(new, "1")])
 
-    def test_open_one_at_a_time_and_reuse_without_room(self):
+    def test_open_as_many_as_fit_and_reuse_without_room(self):
         job = core.join(self.s, 0, "busy", 4)
-        self.assertEqual(self.schedule(0, room=False), [])
-        self.assertEqual(self.schedule(1), [(job, "1")])
-        self.assertEqual(self.schedule(2), [])
-        core.opened(self.s, "1")
-        self.assertEqual(self.schedule(3), [(job, "2")])
+        self.assertEqual(self.schedule(0, room=0), [])
+        self.assertEqual(self.schedule(1, room=1), [(job, "1")])
+        self.assertEqual(self.schedule(2, room=2), [(job, "2"), (job, "3")])   # while the first is still starting
+        self.assertEqual(self.schedule(3, room=5, cap=3), [])
+        for n in "123":
+            core.opened(self.s, n)
         core.leave(self.s, 4, job)
-        other = core.join(self.s, 5, "other", 2)
-        self.assertEqual(self.schedule(5, room=False), [(other, "1")])
+        other = core.join(self.s, 5, "other", 4)
+        self.assertEqual(self.schedule(5, room=0), [(other, "1"), (other, "2"), (other, "3")])
         core.give_back(self.s, 6, "1", broken=True)
-        self.assertEqual(self.schedule(6, room=False), [])
+        self.assertEqual(self.schedule(6, room=0), [])
 
     def test_first_lane_before_second_even_for_heavy_user(self):
         core.join(self.s, 0, "new", 2)

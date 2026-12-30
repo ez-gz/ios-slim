@@ -39,7 +39,7 @@ class Sandbox(unittest.TestCase):
         os.chdir(self.project)
         self.devices('first', 'second')
         state = core.new_state()
-        state['room'] = dict(ok=True, at=time.time() + 3600)  # don't run the Mac probes
+        state['room'] = dict(ok=99, at=time.time() + 3600)  # don't run the Mac probes
         Path(queue.STATE).write_text(json.dumps(state))
         (self.project / '.ios-slim.json').write_text('{}')
 
