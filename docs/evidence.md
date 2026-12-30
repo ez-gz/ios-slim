@@ -95,10 +95,32 @@ No test failed and nothing was swapped in any of the 18 runs. The app was launch
 - **It isn't the memory that ends it** on this Mac with 32 GB. Six simulators as Xcode makes them left 41% free, and six slim ones 59%. Slim ones
   should help more on a Mac with less, but nobody has measured that.
 - **It is partly the CPU:** a test took 24% longer on six simulators than on one with Xcode, and 17 to 19% with ios-slim.
-- **Where ios-slim still loses time:** it opens its simulators one after the other, 15 to 24 s each, and the sixth was ready after 100 s of the 200.
-  It keeps them on for half an hour, so a run soon after another doesn't wait for that. That wasn't measured.
+- **ios-slim opens them faster since:** in these runs it opened one after the other, and the sixth was ready after 100 s of the 200.
+  [Opening several simulators](#opening-several-simulators) has the times now.
 
 **One simulator's memory,** five minutes after its boot, one measurement: 2,145 MB as Xcode makes it, 869 MB slim (216 processes against 106).
+
+## Opening several simulators
+
+A simulator boots in 4 to 5 s on a quiet Mac. ios-slim opened the next one only after the first test on the one before had begun, another 13 to 50 s.
+Since 2026-12-30 it opens all that fit, two boots at a time. The same 71 tests, the old and the new way in turns, every simulator off at the start,
+nothing else running but five idle simulators:
+
+| | Seconds in all, each run | Average | The last simulator ready after |
+|---|---|---|---|
+| 6 simulators, one after the other | 207, 200 | 204 | 176, 138 |
+| 6 simulators, two boots at a time | 173, 173 | 173 | 80, 75 |
+| 4 simulators, one after the other | 208, one run | | 67 |
+| 4 simulators, two boots at a time | 204, one run | | 43 |
+
+- **Not all at once.** With six boots together the CPU was 99% busy and the first simulator was ready after 37 s, not 3. The whole suite took
+  177 s that way and 179 s one after the other, one run each, so it gained nothing.
+- **One, two or three at a time?** One took 173 and 176 s, two 173 and 173 s, three 182 and 184 s.
+- **Ready isn't the end of a boot.** iOS goes on starting services: 79 s of CPU time in a simulator's first 25 to 30 s, a third of this Mac. That is
+  why the first tests start later when several boot, and why four simulators gain less than six.
+- **On six simulators a test fails by chance now and then,** with one or three boots at a time in one run of two each: a swipe or a tap that the app
+  didn't take in time. That was so [before](#four-five-or-six-simulators).
+- ios-slim keeps simulators on for half an hour, so a run soon after another has no boots in it.
 
 ## Step by step, on the same simulator
 
